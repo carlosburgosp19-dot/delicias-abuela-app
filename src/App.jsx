@@ -17,6 +17,7 @@ const QrPage = lazy(() => import('./pages/QrPage'))
 const LegalPage = lazy(() => import('./pages/LegalPage'))
 const OrderStatusPage = lazy(() => import('./pages/OrderStatusPage'))
 const AdminPage = lazy(() => import('./pages/AdminPage'))
+const PosPage = lazy(() => import('./pages/PosPage'))
 
 const RouteFallback = () => (
   <div className="min-h-[50vh] flex items-center justify-center text-[#B8B0A4] gap-2 text-sm">
@@ -107,6 +108,35 @@ function AnimatedRoutes({ menuItems, onMenuUpdated }) {
 
 const DEFAULT_PAYMENT_CAPS = { wompiLive: false, wompiDemoAllowed: true, onlineEnabled: true }
 
+function AppShell({ menuItems, paymentCaps, refreshMenu }) {
+  const location = useLocation()
+  const isPosRoute = location.pathname.startsWith('/pos')
+
+  if (isPosRoute) {
+    return (
+      <Suspense fallback={<RouteFallback />}>
+        <Routes>
+          <Route path="/pos/*" element={<PosPage />} />
+        </Routes>
+      </Suspense>
+    )
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#0B0A09] text-[#F6F2EA] selection:bg-[#D89A52]/30">
+      <Header />
+      <main className="flex-grow relative overflow-x-clip">
+        <AnimatedRoutes menuItems={menuItems} onMenuUpdated={refreshMenu} />
+      </main>
+      <Footer />
+      <CartBottomSheet paymentCaps={paymentCaps} />
+      <FloatingCartBar />
+      <ChatWidget />
+      <CookieBanner />
+    </div>
+  )
+}
+
 export default function App() {
   const [menuItems, setMenuItems] = useState(staticMenu)
   const [paymentCaps, setPaymentCaps] = useState(DEFAULT_PAYMENT_CAPS)
@@ -154,17 +184,7 @@ export default function App() {
         <CookieConsentProvider>
           <CartProvider menuItems={menuItems}>
             <ScrollToTop />
-            <div className="min-h-screen flex flex-col bg-[#0B0A09] text-[#F6F2EA] selection:bg-[#D89A52]/30">
-              <Header />
-              <main className="flex-grow relative overflow-x-clip">
-                <AnimatedRoutes menuItems={menuItems} onMenuUpdated={refreshMenu} />
-              </main>
-              <Footer />
-              <CartBottomSheet paymentCaps={paymentCaps} />
-              <FloatingCartBar />
-              <ChatWidget />
-              <CookieBanner />
-            </div>
+            <AppShell menuItems={menuItems} paymentCaps={paymentCaps} refreshMenu={refreshMenu} />
           </CartProvider>
         </CookieConsentProvider>
       </MotionConfig>

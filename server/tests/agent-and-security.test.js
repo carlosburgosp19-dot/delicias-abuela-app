@@ -228,3 +228,54 @@ test('Candado de seguridad Wompi: bloquea pagos demo en producción sin llaves r
     if (prevDemo !== undefined) process.env.ALLOW_DEMO_PAYMENTS = prevDemo
   }
 })
+
+test('POS Empleados: orden rápida y gastos exigen sesión admin y recalculan precios en servidor', async () => {
+  clearAllLoginFailures()
+  const unauthOrder = await fetch(`${baseUrl}/api/admin/pos-order`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: 'En mesa', table: '2', items: [{ id: '15', qty: 1 }] }),
+  })
+  assert.equal(unauthOrder.status, 401)
+
+  const unauthExp = await fetch(`${baseUrl}/api/admin/expenses`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ description: 'Hielo', amount: 15000 }),
+  })
+  assert.equal(unauthExp.status, 401)
+
+  const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'admin@test.local', password: 'TestPassword2026!' }),
+  })
+  assert.equal(loginRes.status, 200)
+  const cookieHeader = loginRes.headers.get('set-cookie').split(';')[0]
+
+  // Mote de Queso Cordobés (id '15' = $26.000) x2 = $52.000 (ignora price: 1)
+  const posRes = await fetch(`${baseUrl}/api/admin/pos-order`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+    body: JSON.stringify({
+      mode: 'En mesa',
+      table: '4',
+      paymentMethod: 'Efectivo',
+      paid: true,
+      items: [{ id: '15', qty: 2, price: 1 }],
+    }),
+  })
+  assert.equal(posRes.status, 201)
+  const posData = await posRes.json()
+  assert.equal(posData.order.total, 52000)
+  assert.equal(posData.order.channel, 'pos')
+
+  const expRes = await fetch(`${baseUrl}/api/admin/expenses`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: cookieHeader },
+    body: JSON.stringify({ description: 'Queso costeño', category: 'Insumos', amount: 18000 }),
+  })
+  assert.equal(expRes.status, 201)
+  const expData = await expRes.json()
+  assert.equal(expData.expense.amount, 18000)
+})

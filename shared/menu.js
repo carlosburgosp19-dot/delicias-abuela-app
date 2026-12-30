@@ -1,15 +1,16 @@
 /* ============================================================
-   DELICIAS DE LA ABUELA — CARTA DE DEMOSTRACIÓN [EDITABLE]
-   Fuente única de verdad compartida entre frontend y backend.
+   DELICIAS DE LA ABUELA — CARTA COLOMBIANA [EDITABLE]
+   Fuente única de verdad compartida entre frontend, POS y backend.
    El servidor SIEMPRE recalcula los precios desde este archivo.
 ============================================================ */
 
 export const categories = [
   { id: 'all', label: 'Todo' },
-  { id: 'entradas', label: 'Entradas y Picadas' },
-  { id: 'fuertes', label: 'Platos Fuertes' },
-  { id: 'hamburguesas', label: 'Hamburguesas y Rápidas' },
-  { id: 'bebidas', label: 'Bebidas Naturales' },
+  { id: 'entradas', label: 'Entradas' },
+  { id: 'fuertes', label: 'Platos Típicos' },
+  { id: 'hamburguesas', label: 'Rápidas' },
+  { id: 'bebidas', label: 'Bebidas' },
+  { id: 'cafes', label: 'Cafés' },
   { id: 'postres', label: 'Postres' },
 ]
 
@@ -48,6 +49,17 @@ export const menu = [
     stock: 30,
   },
   {
+    id: '14',
+    name: 'Patacones con Suero y Hogao',
+    description: 'Patacones crocantes de plátano verde con suero costeño y hogao casero.',
+    price: 11000,
+    category: 'entradas',
+    tags: ['Recomendado'],
+    image: '/images/menu/14.jpg',
+    available: true,
+    stock: 25,
+  },
+  {
     id: '4',
     name: 'Bandeja Paisa',
     description: 'Frijoles, arroz, carne molida, chicharrón, huevo, plátano, aguacate y arepa.',
@@ -79,6 +91,28 @@ export const menu = [
     image: '/images/menu/6.jpg',
     available: true,
     stock: 15,
+  },
+  {
+    id: '15',
+    name: 'Mote de Queso Cordobés',
+    description: 'Sopa tradicional de ñame con queso costeño, suero y hogao de cebolla.',
+    price: 26000,
+    category: 'fuertes',
+    tags: ['Recomendado'],
+    image: '/images/menu/15.jpg',
+    available: true,
+    stock: 20,
+  },
+  {
+    id: '16',
+    name: 'Mojarra Frita con Patacón',
+    description: 'Mojarra fresca frita acompañada de arroz con coco, patacones y ensalada.',
+    price: 36000,
+    category: 'fuertes',
+    tags: ['Recomendado'],
+    image: '/images/menu/16.jpg',
+    available: true,
+    stock: 18,
   },
   {
     id: '7',
@@ -134,6 +168,39 @@ export const menu = [
     image: '/images/menu/11.jpg',
     available: true,
     stock: 20,
+  },
+  {
+    id: '17',
+    name: 'Limonada de Coco',
+    description: 'Refrescante limonada natural cremosa con leche de coco y hielo.',
+    price: 10000,
+    category: 'bebidas',
+    tags: ['Nuevo'],
+    image: '/images/menu/17.jpg',
+    available: true,
+    stock: 30,
+  },
+  {
+    id: '18',
+    name: 'Tinto Campesino',
+    description: 'Café colombiano recién colado, servido caliente al estilo tradicional.',
+    price: 4000,
+    category: 'cafes',
+    tags: [],
+    image: '/images/menu/18.jpg',
+    available: true,
+    stock: 50,
+  },
+  {
+    id: '19',
+    name: 'Café con Leche',
+    description: 'Café colombiano suave mezclado con leche caliente espumosa.',
+    price: 6000,
+    category: 'cafes',
+    tags: [],
+    image: '/images/menu/19.jpg',
+    available: true,
+    stock: 40,
   },
   {
     id: '12',

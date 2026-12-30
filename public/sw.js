@@ -1,8 +1,9 @@
-const CACHE_NAME = 'abuela-pwa-v1'
+const CACHE_NAME = 'abuela-pwa-v2'
 const PRECACHE_URLS = [
   '/',
   '/index.html',
   '/manifest.webmanifest',
+  '/manifest-pos.webmanifest',
   '/favicon.png',
   '/logo.png',
   '/icons/icon-192.png',

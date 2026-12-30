@@ -144,6 +144,9 @@ export default function Footer() {
               <Link to="/admin" className="inline-flex items-center gap-1 hover:text-[#D89A52] transition-colors">
                 <ShieldCheck size={12} /> Admin
               </Link>
+              <Link to="/pos" className="inline-flex items-center gap-1 text-[#D89A52] hover:underline transition-colors">
+                App Empleados (POS)
+              </Link>
             </div>
           </nav>
 

@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react'
-import { ShieldCheck, LogOut, BarChart3, ShoppingBag, CalendarDays, UtensilsCrossed, Loader2 } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { ShieldCheck, LogOut, BarChart3, ShoppingBag, CalendarDays, UtensilsCrossed, Loader2, Smartphone } from 'lucide-react'
 import { formatPriceCOP } from '@/utils/whatsapp'
 
 const FUNNEL_STEPS = [
@@ -167,9 +168,14 @@ export default function AdminPage({ onMenuUpdated }) {
           <h1 className="font-display font-bold text-cream text-2xl sm:text-3xl">Panel de control</h1>
           <p className="text-xs text-stone mt-0.5">{auth.email}</p>
         </div>
-        <button type="button" onClick={handleLogout} className="btn-ghost text-xs py-2.5">
-          <LogOut size={14} /> Cerrar sesión
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/pos" className="inline-flex items-center gap-1.5 bg-[#0C5894] text-white font-body font-bold text-xs px-4 py-2.5 rounded-lg hover:bg-[#094677] transition-colors">
+            <Smartphone size={14} /> Abrir App POS
+          </Link>
+          <button type="button" onClick={handleLogout} className="btn-ghost text-xs py-2.5">
+            <LogOut size={14} /> Cerrar sesión
+          </button>
+        </div>
       </div>
 
       {data && (
