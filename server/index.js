@@ -41,20 +41,30 @@ export function createApp() {
   )
 
   const allowedOrigin = (process.env.APP_URL || 'http://localhost:5173').trim()
+  const extraOrigins = String(process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean)
+  const allowedOriginSet = new Set([allowedOrigin, ...extraOrigins])
+
   app.use((req, res, next) => {
     const reqHost = req.headers.host || ''
+    const forwardedHost = req.headers['x-forwarded-host'] || ''
     cors({
       origin: (origin, cb) => {
         if (!origin) return cb(null, true)
         if (
-          origin === allowedOrigin ||
+          allowedOriginSet.has(origin) ||
           origin.startsWith('http://localhost:') ||
           origin.startsWith('http://127.0.0.1:')
         ) {
           return cb(null, true)
         }
         try {
-          if (new URL(origin).host === reqHost) return cb(null, true)
+          const originHost = new URL(origin).host
+          if (originHost === reqHost || (forwardedHost && originHost === String(forwardedHost))) {
+            return cb(null, true)
+          }
         } catch {
           // ignore malformed origin
         }
