@@ -1,0 +1,108 @@
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 4rem;
+  }
+  body {
+    @apply bg-ink text-cream antialiased selection:bg-amber/30;
+    overflow-x: hidden;
+  }
+  :focus-visible {
+    outline: 2px solid theme('colors.amber');
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .input-field {
+    @apply w-full border border-white/10 bg-surface text-cream placeholder-stone/50 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-amber focus:border-amber outline-none transition-colors;
+  }
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 bg-transparent border border-white/25 text-cream px-5 py-3 rounded-lg text-sm font-body font-medium transition-colors hover:bg-white/10 focus:outline-none focus:ring-1 focus:ring-amber min-h-[44px];
+  }
+  .btn-emerald {
+    @apply inline-flex items-center justify-center gap-2 bg-emerald text-white px-5 py-3 rounded-lg text-sm font-body font-bold shadow-lg shadow-emerald/20 transition-colors hover:bg-[#0EA472] focus:outline-none focus:ring-2 focus:ring-emerald/60 min-h-[44px];
+  }
+  .shine {
+    position: relative;
+    overflow: hidden;
+  }
+  .shine::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.35) 50%, transparent 70%);
+    transform: translateX(-120%);
+    animation: shine 3.5s ease-in-out infinite;
+  }
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}
+
+@keyframes shine {
+  0%, 60% { transform: translateX(-120%); }
+  100% { transform: translateX(120%); }
+}
+
+@keyframes marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.animate-marquee {
+  animation: marquee 30s linear infinite;
+}
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .animate-marquee, .shine::after, .animate-ping, .animate-pulse {
+    animation: none !important;
+  }
+}
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  .print-only-card, .print-only-card * {
+    visibility: visible !important;
+  }
+  .print-only-card {
+    position: absolute !important;
+    top: 0;
+    left: 0;
+    width: 100%;
+    background: #FFFFFF !important;
+    color: #0B0A09 !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+  .print-only-card > div,
+  .print-only-card .bg-surface {
+    background: #FFFFFF !important;
+    border: none !important;
+    box-shadow: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+  .print-only-card .text-cream { color: #0B0A09 !important; }
+  .print-only-card .text-stone { color: #333 !important; }
+  .print-only-card .text-stone\/60 { color: #666 !important; }
+  .print-only-card .text-stone\/50 { color: #888 !important; }
+}

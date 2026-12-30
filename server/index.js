@@ -1,0 +1,121 @@
+import 'dotenv/config'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import express from 'express'
+import helmet from 'helmet'
+import cors from 'cors'
+import cookieParser from 'cookie-parser'
+
+import { apiRateLimit } from './middleware/rateLimit.js'
+import ordersRouter from './routes/orders.js'
+import analyticsRouter from './routes/analytics.js'
+import adminRouter from './routes/admin.js'
+import chatRouter from './routes/chat.js'
+import whatsappRouter from './routes/whatsapp.js'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const distDir = path.resolve(__dirname, '../dist')
+
+export function createApp() {
+  const app = express()
+  app.set('trust proxy', 1)
+
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'", "'unsafe-inline'", 'https://www.googletagmanager.com', 'https://checkout.wompi.co'],
+          styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+          fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+          imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+          connectSrc: ["'self'", 'https://www.google-analytics.com', 'https://checkout.wompi.co', 'https://sandbox.wompi.co', 'https://production.wompi.co'],
+          frameSrc: ["'self'", 'https://www.google.com', 'https://checkout.wompi.co'],
+          manifestSrc: ["'self'"],
+          workerSrc: ["'self'"],
+        },
+      },
+      crossOriginEmbedderPolicy: false,
+    })
+  )
+
+  const allowedOrigin = (process.env.APP_URL || 'http://localhost:5173').trim()
+  app.use((req, res, next) => {
+    const reqHost = req.headers.host || ''
+    cors({
+      origin: (origin, cb) => {
+        if (!origin) return cb(null, true)
+        if (
+          origin === allowedOrigin ||
+          origin.startsWith('http://localhost:') ||
+          origin.startsWith('http://127.0.0.1:')
+        ) {
+          return cb(null, true)
+        }
+        try {
+          if (new URL(origin).host === reqHost) return cb(null, true)
+        } catch {
+          // ignore malformed origin
+        }
+        return cb(null, false)
+      },
+      credentials: true,
+    })(req, res, next)
+  })
+
+  app.use(
+    express.json({
+      limit: '1mb',
+      verify: (req, _res, buf) => {
+        req.rawBody = buf
+      },
+    })
+  )
+  app.use(cookieParser())
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, service: 'delicias-abuela-api', time: new Date().toISOString() })
+  })
+
+  app.use('/api', apiRateLimit)
+  app.use('/api', ordersRouter)
+  app.use('/api', analyticsRouter)
+  app.use('/api', adminRouter)
+  app.use('/api', chatRouter)
+  app.use('/api', whatsappRouter)
+
+  // API 404 JSON handler
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'Endpoint no encontrado.' })
+  })
+
+  // Serve built frontend in production (Render / Railway / VPS)
+  if (fs.existsSync(distDir)) {
+    app.use(
+      express.static(distDir, {
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('sw.js') || filePath.endsWith('manifest.webmanifest') || filePath.endsWith('index.html')) {
+            res.setHeader('Cache-Control', 'no-cache')
+          }
+        },
+      })
+    )
+    app.get('/{*splat}', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache')
+      res.sendFile(path.join(distDir, 'index.html'))
+    })
+  }
+
+  return app
+}
+
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+if (isMain) {
+  const port = Number(process.env.PORT || 3001)
+  const host = process.env.HOST || '0.0.0.0'
+  const app = createApp()
+  app.listen(port, host, () => {
+    console.log(`[Delicias De la Abuela] Servidor escuchando en http://localhost:${port}`)
+  })
+}

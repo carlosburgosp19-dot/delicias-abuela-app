@@ -1,0 +1,12 @@
+User-agent: *
+Allow: /
+Allow: /qr
+Allow: /aviso-legal
+Allow: /privacidad
+Allow: /cookies
+
+Disallow: /admin
+Disallow: /api/
+Disallow: /pedido/
+
+Sitemap: https://deliciasdelaabuela.co/sitemap.xml
