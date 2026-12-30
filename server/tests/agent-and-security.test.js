@@ -279,3 +279,83 @@ test('POS Empleados: orden rápida y gastos exigen sesión admin y recalculan pr
   const expData = await expRes.json()
   assert.equal(expData.expense.amount, 18000)
 })
+
+test('Roles de empleados: mesero solo accede a pedidos y totales, bloqueado (403) en finanzas y admin', async () => {
+  clearAllLoginFailures()
+  const adminLogin = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'admin@test.local', password: 'TestPassword2026!' }),
+  })
+  assert.equal(adminLogin.status, 200)
+  const adminCookie = adminLogin.headers.get('set-cookie').split(';')[0]
+
+  // Admin creates waiter account
+  const createWaiter = await fetch(`${baseUrl}/api/admin/users`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+    body: JSON.stringify({
+      name: 'Carlos Mesero',
+      email: 'mesero1@test.local',
+      password: 'MeseroPassword123',
+      role: 'mesero',
+    }),
+  })
+  assert.equal(createWaiter.status, 201)
+  const created = await createWaiter.json()
+  assert.equal(created.user.role, 'mesero')
+  assert.equal(created.user.passwordHash, undefined)
+
+  // Waiter logs in
+  const waiterLogin = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'mesero1@test.local', password: 'MeseroPassword123' }),
+  })
+  assert.equal(waiterLogin.status, 200)
+  const waiterJson = await waiterLogin.json()
+  assert.equal(waiterJson.user.role, 'mesero')
+  const waiterCookie = waiterLogin.headers.get('set-cookie').split(';')[0]
+
+  // Waiter CAN view POS overview & create POS orders (with server-calculated total)
+  const posOverview = await fetch(`${baseUrl}/api/pos/overview`, { headers: { Cookie: waiterCookie } })
+  assert.equal(posOverview.status, 200)
+  const posBody = await posOverview.json()
+  assert.equal(posBody.expenses, undefined)
+  assert.equal(posBody.stats, undefined)
+
+  const waiterOrder = await fetch(`${baseUrl}/api/admin/pos-order`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: waiterCookie },
+    body: JSON.stringify({ mode: 'En mesa', table: '3', items: [{ id: '16', qty: 1, price: 0 }] }),
+  })
+  assert.equal(waiterOrder.status, 201)
+  const woJson = await waiterOrder.json()
+  assert.equal(woJson.order.total, 36000)
+
+  // Waiter is BLOCKED (403) from admin, financial reports, expenses, users & inventory
+  for (const [method, url] of [
+    ['GET', '/api/admin/overview'],
+    ['GET', '/api/admin/expenses'],
+    ['POST', '/api/admin/expenses'],
+    ['GET', '/api/admin/users'],
+    ['PATCH', '/api/admin/menu/1/availability'],
+  ]) {
+    const r = await fetch(`${baseUrl}${url}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', Cookie: waiterCookie },
+      body: method === 'GET' ? undefined : JSON.stringify({ description: 'x', amount: 1000, available: false }),
+    })
+    assert.equal(r.status, 403, `Expected 403 for mesero on ${method} ${url}`)
+  }
+
+  // Admin deletes waiter -> waiter's existing cookie immediately returns 401
+  const delRes = await fetch(`${baseUrl}/api/admin/users/${created.user.id}`, {
+    method: 'DELETE',
+    headers: { Cookie: adminCookie },
+  })
+  assert.equal(delRes.status, 200)
+
+  const revoked = await fetch(`${baseUrl}/api/pos/overview`, { headers: { Cookie: waiterCookie } })
+  assert.equal(revoked.status, 401)
+})

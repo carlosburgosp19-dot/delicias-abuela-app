@@ -4,7 +4,7 @@ import {
   Menu, X, Timer, CloudCheck, RefreshCw, LogOut, Store, ClipboardList,
   ShoppingBag, PackageCheck, BarChart3, Wallet, CalendarDays, Flag,
   Search, Plus, Minus, Trash2, ArrowUp, Utensils, Bike, ExternalLink,
-  CheckCircle2, Lock, Loader2,
+  CheckCircle2, Lock, Loader2, Users, UserPlus, ShieldCheck,
 } from 'lucide-react'
 import { categories, menu as staticMenu } from '@/data/menu'
 import { zones } from '@/data/zones'
@@ -30,18 +30,21 @@ const NEXT_STATUS = {
 }
 
 export default function PosPage() {
-  // Auth state
-  const [auth, setAuth] = useState({ checked: false, authenticated: false, email: '' })
+  // Auth state with role ('admin' | 'mesero')
+  const [auth, setAuth] = useState({ checked: false, authenticated: false, user: null })
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loginError, setLoginError] = useState('')
   const [loggingIn, setLoggingIn] = useState(false)
+
+  const isAdmin = auth.user?.role === 'admin'
 
   // Data state
   const [menuItems, setMenuItems] = useState(staticMenu)
   const [orders, setOrders] = useState([])
   const [bookings, setBookings] = useState([])
   const [expenses, setExpenses] = useState([])
+  const [staffUsers, setStaffUsers] = useState([])
   const [syncing, setSyncing] = useState(false)
   const [lastSynced, setLastSynced] = useState(null)
   const [toast, setToast] = useState(null)
@@ -49,17 +52,19 @@ export default function PosPage() {
   // Navigation state
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [drawerTab, setDrawerTab] = useState('caja') // 'caja' | 'admin'
-  const [view, setView] = useState('quick') // quick | tables | orders | online | inventory | report | expenses | bookings | closing
+  const [view, setView] = useState('quick') // quick | tables | orders | online | bookings | users | inventory | report | expenses | closing
 
   // Quick Order (RePOS) state
   const [activeCat, setActiveCat] = useState('entradas')
   const [query, setQuery] = useState('')
   const [multiplier, setMultiplier] = useState(1)
-  const [cart, setCart] = useState([]) // [{ id, name, price, image, qty }]
+  const [cart, setCart] = useState([])
   const [summaryOpen, setSummaryOpen] = useState(false)
   const [orderMode, setOrderMode] = useState('En mesa')
   const [tableNum, setTableNum] = useState('1')
   const [tablePickerOpen, setTablePickerOpen] = useState(false)
+  const [tableDetailNum, setTableDetailNum] = useState(null)
+  const [tablePayMethod, setTablePayMethod] = useState('Efectivo')
   const [customerName, setCustomerName] = useState('')
   const [zoneId, setZoneId] = useState(zones[0]?.id || 'centro')
   const [address, setAddress] = useState('')
@@ -68,14 +73,21 @@ export default function PosPage() {
   const [notes, setNotes] = useState('')
   const [submittingOrder, setSubmittingOrder] = useState(false)
 
-  // Expense form
+  // Expense form (admin only)
   const [expDesc, setExpDesc] = useState('')
   const [expCat, setExpCat] = useState('Insumos')
   const [expAmount, setExpAmount] = useState('')
 
+  // Create staff user form (admin only)
+  const [newUserName, setNewUserName] = useState('')
+  const [newUserEmail, setNewUserEmail] = useState('')
+  const [newUserPass, setNewUserPass] = useState('')
+  const [newUserRole, setNewUserRole] = useState('mesero')
+  const [creatingUser, setCreatingUser] = useState(false)
+
   const showToast = useCallback((msg, tone = 'ok') => {
     setToast({ msg, tone })
-    window.setTimeout(() => setToast(null), 2600)
+    window.setTimeout(() => setToast(null), 2800)
   }, [])
 
   // Switch manifest & theme color for staff POS installability
@@ -97,12 +109,13 @@ export default function PosPage() {
     }
   }, [])
 
-  const loadOverview = useCallback(async () => {
+  const loadDataForRole = useCallback(async (role) => {
     setSyncing(true)
+    const endpoint = role === 'admin' ? '/api/admin/overview' : '/api/pos/overview'
     try {
-      const resp = await fetch('/api/admin/overview', { credentials: 'include' })
-      if (resp.status === 401 || resp.status === 403) {
-        setAuth({ checked: true, authenticated: false, email: '' })
+      const resp = await fetch(endpoint, { credentials: 'include' })
+      if (resp.status === 401) {
+        setAuth({ checked: true, authenticated: false, user: null })
         return
       }
       if (!resp.ok) return
@@ -110,7 +123,10 @@ export default function PosPage() {
       if (Array.isArray(json.menu)) setMenuItems(json.menu)
       if (Array.isArray(json.orders)) setOrders(json.orders)
       if (Array.isArray(json.bookings)) setBookings(json.bookings)
-      if (Array.isArray(json.expenses)) setExpenses(json.expenses)
+      if (role === 'admin') {
+        if (Array.isArray(json.expenses)) setExpenses(json.expenses)
+        if (Array.isArray(json.users)) setStaffUsers(json.users)
+      }
       setLastSynced(new Date())
     } catch {
       showToast('Sin conexión al servidor', 'err')
@@ -119,6 +135,11 @@ export default function PosPage() {
     }
   }, [showToast])
 
+  const refreshData = useCallback(() => {
+    if (auth.user?.role) return loadDataForRole(auth.user.role)
+    return undefined
+  }, [auth.user?.role, loadDataForRole])
+
   useEffect(() => {
     let active = true
     async function initAuth() {
@@ -126,19 +147,19 @@ export default function PosPage() {
         const r = await fetch('/api/auth/me', { credentials: 'include' })
         const json = await r.json()
         if (!active) return
-        if (json.authenticated) {
-          setAuth({ checked: true, authenticated: true, email: json.admin?.email || '' })
-          await loadOverview()
+        if (json.authenticated && json.user) {
+          setAuth({ checked: true, authenticated: true, user: json.user })
+          await loadDataForRole(json.user.role)
         } else {
-          setAuth({ checked: true, authenticated: false, email: '' })
+          setAuth({ checked: true, authenticated: false, user: null })
         }
       } catch {
-        if (active) setAuth({ checked: true, authenticated: false, email: '' })
+        if (active) setAuth({ checked: true, authenticated: false, user: null })
       }
     }
     initAuth()
     return () => { active = false }
-  }, [loadOverview])
+  }, [loadDataForRole])
 
   const handleLogin = async (e) => {
     e.preventDefault()
@@ -156,8 +177,11 @@ export default function PosPage() {
         setLoginError(json?.error || 'Credenciales inválidas.')
       } else {
         setPassword('')
-        setAuth({ checked: true, authenticated: true, email: json.admin?.email || email })
-        await loadOverview()
+        const nextUser = json.user || { email, name: email, role: 'mesero' }
+        setAuth({ checked: true, authenticated: true, user: nextUser })
+        setDrawerTab('caja')
+        setView('quick')
+        await loadDataForRole(nextUser.role)
       }
     } catch {
       setLoginError('Error de conexión con el servidor.')
@@ -168,7 +192,10 @@ export default function PosPage() {
 
   const handleLogout = async () => {
     await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' })
-    setAuth({ checked: true, authenticated: false, email: '' })
+    setAuth({ checked: true, authenticated: false, user: null })
+    setOrders([])
+    setExpenses([])
+    setStaffUsers([])
     setDrawerOpen(false)
   }
 
@@ -227,13 +254,13 @@ export default function PosPage() {
         showToast(json?.error || 'Error al registrar orden', 'err')
         return
       }
-      showToast(`Orden ${json.order.id} registrada (${formatPriceCOP(json.order.total)})`)
+      showToast(`Orden ${json.order.id} · Total ${formatPriceCOP(json.order.total)}`)
       setCart([])
       setCustomerName('')
       setAddress('')
       setNotes('')
       setSummaryOpen(false)
-      await loadOverview()
+      await refreshData()
     } catch {
       showToast('Error de conexión', 'err')
     } finally {
@@ -252,7 +279,7 @@ export default function PosPage() {
     })
     if (resp.ok) {
       showToast(`${order.id} → ${STATUS_LABEL[next]}`)
-      await loadOverview()
+      await refreshData()
     }
   }
 
@@ -265,8 +292,23 @@ export default function PosPage() {
     })
     if (resp.ok) {
       showToast(`${order.id} cobrado (${method})`)
-      await loadOverview()
+      await refreshData()
     }
+  }
+
+  const collectWholeTable = async (tOrders, method) => {
+    const unpaid = tOrders.filter((o) => o.paymentStatus !== 'PAID')
+    for (const o of unpaid) {
+      await fetch(`/api/admin/orders/${encodeURIComponent(o.id)}/pay`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ paymentMethod: method }),
+      })
+    }
+    showToast(`Mesa ${tableDetailNum} cobrada (${method})`)
+    setTableDetailNum(null)
+    await refreshData()
   }
 
   const toggleAvailability = async (item) => {
@@ -279,7 +321,10 @@ export default function PosPage() {
     })
     if (resp.ok) {
       showToast(`${item.name}: ${next ? 'Disponible' : 'Agotado'}`)
-      await loadOverview()
+      await refreshData()
+    } else {
+      const json = await resp.json().catch(() => ({}))
+      showToast(json?.error || 'Solo el administrador puede cambiar esto', 'err')
     }
   }
 
@@ -300,7 +345,7 @@ export default function PosPage() {
       setExpDesc('')
       setExpAmount('')
       showToast('Gasto registrado')
-      await loadOverview()
+      await refreshData()
     }
   }
 
@@ -311,7 +356,64 @@ export default function PosPage() {
     })
     if (resp.ok) {
       showToast('Gasto eliminado')
-      await loadOverview()
+      await refreshData()
+    }
+  }
+
+  const createStaffUser = async (e) => {
+    e.preventDefault()
+    setCreatingUser(true)
+    try {
+      const resp = await fetch('/api/admin/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({
+          name: newUserName.trim(),
+          email: newUserEmail.trim(),
+          password: newUserPass,
+          role: newUserRole,
+        }),
+      })
+      const json = await resp.json()
+      if (!resp.ok) {
+        showToast(json?.error || 'No se pudo crear el usuario', 'err')
+      } else {
+        setNewUserName('')
+        setNewUserEmail('')
+        setNewUserPass('')
+        setNewUserRole('mesero')
+        showToast(`Usuario ${json.user.name} creado (${json.user.role})`)
+        await refreshData()
+      }
+    } catch {
+      showToast('Error de conexión', 'err')
+    } finally {
+      setCreatingUser(false)
+    }
+  }
+
+  const toggleUserActive = async (u) => {
+    const resp = await fetch(`/api/admin/users/${encodeURIComponent(u.id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ active: u.active === false }),
+    })
+    if (resp.ok) {
+      showToast(`${u.name}: ${u.active === false ? 'Activado' : 'Desactivado'}`)
+      await refreshData()
+    }
+  }
+
+  const deleteStaffUser = async (u) => {
+    const resp = await fetch(`/api/admin/users/${encodeURIComponent(u.id)}`, {
+      method: 'DELETE',
+      credentials: 'include',
+    })
+    if (resp.ok) {
+      showToast(`Usuario ${u.name} eliminado`)
+      await refreshData()
     }
   }
 
@@ -344,12 +446,13 @@ export default function PosPage() {
   const totalExpenses = expenses.reduce((s, e) => s + (e.amount || 0), 0)
   const salesByMethod = useMemo(() => {
     const m = {}
-    paidOrders.forEach((o) => {
+    orders.forEach((o) => {
+      if (o.paymentStatus !== 'PAID') return
       const k = o.paymentMethod || 'Efectivo'
       m[k] = (m[k] || 0) + (o.total || 0)
     })
     return m
-  }, [paidOrders])
+  }, [orders])
 
   const topDishes = useMemo(() => {
     const counts = {}
@@ -368,14 +471,37 @@ export default function PosPage() {
     tables: 'Órdenes de mesa',
     orders: 'Pedidos',
     online: 'Pedidos en línea',
+    bookings: 'Reserva de mesa',
+    users: 'Empleados y roles',
     inventory: 'Estado del inventario',
     report: 'Informe de ventas',
     expenses: 'Gastos',
-    bookings: 'Reserva de mesa',
     closing: 'Fin del día',
   }
 
-  // Loading state
+  const cajaNavItems = [
+    { id: 'quick', label: 'Pedido rápido', Icon: Timer, badge: null },
+    { id: 'tables', label: 'Órdenes de mesa', Icon: Utensils, badge: Object.keys(openTableOrders).length },
+    { id: 'orders', label: 'Pedidos', Icon: ClipboardList, badge: activeOrders.length },
+    { id: 'online', label: 'Pedidos en línea', Icon: ShoppingBag, badge: onlineOrders.length },
+    { id: 'bookings', label: 'Reserva de mesa', Icon: CalendarDays, badge: bookings.length },
+  ]
+
+  const adminNavItems = [
+    { id: 'users', label: 'Empleados y roles', Icon: Users, badge: staffUsers.length },
+    { id: 'inventory', label: 'Estado del inventario', Icon: PackageCheck, badge: null },
+    { id: 'report', label: 'Informe', Icon: BarChart3, badge: null },
+    { id: 'expenses', label: 'Gastos', Icon: Wallet, badge: null },
+    { id: 'closing', label: 'Fin del día', Icon: Flag, badge: null },
+  ]
+
+  const visibleNavItems = isAdmin && drawerTab === 'admin' ? adminNavItems : cajaNavItems
+
+  // Active table detail modal data
+  const detailOrders = tableDetailNum ? (openTableOrders[tableDetailNum] || []) : []
+  const detailTotal = detailOrders.reduce((s, o) => s + (o.total || 0), 0)
+  const detailUnpaidTotal = detailOrders.filter((o) => o.paymentStatus !== 'PAID').reduce((s, o) => s + (o.total || 0), 0)
+
   if (!auth.checked) {
     return (
       <div className="min-h-dvh bg-[#F4F6F9] flex items-center justify-center text-[#0C5894] gap-2 text-sm font-medium">
@@ -384,7 +510,7 @@ export default function PosPage() {
     )
   }
 
-  // Staff Login View (bright RePOS mobile style)
+  // Staff Login View
   if (!auth.authenticated) {
     return (
       <div className="min-h-dvh bg-[#F4F6F9] flex flex-col">
@@ -392,7 +518,7 @@ export default function PosPage() {
           <img src="/logo.png?v=2" alt={business.shortName} className="w-9 h-9 rounded-full object-cover bg-white/10" />
           <div>
             <h1 className="font-bold text-base leading-tight">Delicias POS · Empleados</h1>
-            <p className="text-[11px] text-white/80">Caja rápida y órdenes de mesa</p>
+            <p className="text-[11px] text-white/80">Acceso para meseros y administración</p>
           </div>
         </div>
         <div className="flex-1 flex items-center justify-center p-4">
@@ -402,7 +528,7 @@ export default function PosPage() {
               <h2 className="font-bold text-lg text-slate-800">Acceso del personal</h2>
             </div>
             <p className="text-xs text-slate-500">
-              Inicia sesión con la cuenta de caja/administración para tomar pedidos y consultar ventas.
+              Inicia sesión con tu cuenta de mesero o de administrador. Los permisos se verifican en el servidor.
             </p>
             <div className="space-y-1">
               <label htmlFor="pos-email" className="text-xs font-semibold text-slate-600">Correo</label>
@@ -412,7 +538,7 @@ export default function PosPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@deliciasdelaabuela.co"
+                placeholder="tu-correo@delicias.co"
                 className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-3 text-sm text-slate-900 outline-none focus:border-[#0C5894] focus:ring-2 focus:ring-[#0C5894]/20"
               />
             </div>
@@ -449,7 +575,7 @@ export default function PosPage() {
 
   return (
     <div className="h-dvh w-full bg-[#F4F6F9] text-slate-900 flex flex-col overflow-hidden select-none">
-      {/* Top App Bar (RePOS blue) */}
+      {/* Top App Bar */}
       <header className="h-14 bg-[#0C5894] text-white px-3 flex items-center justify-between shrink-0 shadow-md z-30">
         <div className="flex items-center gap-3 min-w-0">
           <button
@@ -465,10 +591,13 @@ export default function PosPage() {
             <h1 className="font-semibold text-base truncate">{VIEW_TITLES[view] || 'Pedido rápido'}</h1>
           </div>
         </div>
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span className="hidden sm:inline-block text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-white/15">
+            {isAdmin ? 'Admin' : 'Mesero'}
+          </span>
           <button
             type="button"
-            onClick={loadOverview}
+            onClick={refreshData}
             title={lastSynced ? `Sincronizado ${lastSynced.toLocaleTimeString('es-CO')}` : 'Sincronizar'}
             aria-label="Sincronizar datos"
             className="w-10 h-10 flex items-center justify-center rounded-lg active:bg-white/15"
@@ -478,10 +607,9 @@ export default function PosPage() {
         </div>
       </header>
 
-      {/* Main Content */}
+      {/* Main View: Pedido rápido */}
       {view === 'quick' && (
         <div className="flex-1 flex flex-col min-h-0 relative">
-          {/* Category tabs (horizontal white bar with blue underline) */}
           <div className="bg-white border-b border-slate-200 flex items-center shrink-0">
             <div className="flex-1 flex overflow-x-auto no-scrollbar px-1">
               {categories.filter((c) => c.id !== 'all').map((cat) => {
@@ -513,9 +641,7 @@ export default function PosPage() {
             </button>
           </div>
 
-          {/* Split Body: 2-column Dish Grid (left) + Vertical Numeric Keypad (right) */}
           <div className="flex-1 flex min-h-0">
-            {/* Dish Grid */}
             <div className="flex-1 overflow-y-auto p-2.5 pb-20">
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
                 {filteredDishes.map((dish) => {
@@ -531,12 +657,7 @@ export default function PosPage() {
                       }`}
                     >
                       <div className="relative w-full aspect-[4/3] bg-slate-100 overflow-hidden">
-                        <img
-                          src={dish.image}
-                          alt={dish.name}
-                          loading="lazy"
-                          className="w-full h-full object-cover"
-                        />
+                        <img src={dish.image} alt={dish.name} loading="lazy" className="w-full h-full object-cover" />
                         {inCart && (
                           <span className="absolute top-1.5 right-1.5 min-w-[24px] h-6 px-1.5 rounded-full bg-[#0C5894] text-white text-xs font-bold flex items-center justify-center shadow">
                             {inCart.qty}
@@ -549,12 +670,8 @@ export default function PosPage() {
                         )}
                       </div>
                       <div className="p-2 flex-1 flex flex-col justify-between gap-0.5">
-                        <span className="text-[12px] font-bold text-[#0C5894] leading-tight line-clamp-2">
-                          {dish.name}
-                        </span>
-                        <span className="text-[12px] font-semibold text-slate-600">
-                          {formatPriceCOP(dish.price)}
-                        </span>
+                        <span className="text-[12px] font-bold text-[#0C5894] leading-tight line-clamp-2">{dish.name}</span>
+                        <span className="text-[12px] font-semibold text-slate-600">{formatPriceCOP(dish.price)}</span>
                       </div>
                     </button>
                   )
@@ -565,7 +682,6 @@ export default function PosPage() {
               )}
             </div>
 
-            {/* Right Numeric Keypad Column (exact RePOS 0..9 multiplier) */}
             <aside className="w-[54px] sm:w-[64px] bg-white border-l border-slate-200 flex flex-col p-1 gap-1 overflow-y-auto shrink-0">
               {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((num) => {
                 const active = multiplier === num
@@ -584,13 +700,10 @@ export default function PosPage() {
                   </button>
                 )
               })}
-              <div className="text-center text-[10px] font-bold text-slate-400 py-0.5">
-                x{multiplier}
-              </div>
+              <div className="text-center text-[10px] font-bold text-slate-400 py-0.5">x{multiplier}</div>
             </aside>
           </div>
 
-          {/* Floating round Mesas button */}
           <button
             type="button"
             onClick={() => setTablePickerOpen(true)}
@@ -601,7 +714,6 @@ export default function PosPage() {
             <span className="text-[8px] font-bold leading-none mt-0.5">M{tableNum}</span>
           </button>
 
-          {/* Bottom Search Input Row */}
           <div className="bg-white border-t border-slate-200 px-2.5 py-2 flex items-center gap-2 shrink-0">
             <div className="w-9 h-9 rounded-lg bg-[#0C5894] text-white flex items-center justify-center shrink-0">
               <Search size={18} />
@@ -625,25 +737,26 @@ export default function PosPage() {
             )}
           </div>
 
-          {/* Fixed Bottom Order Summary Bar (RePOS blue bar) */}
           <button
             type="button"
             onClick={() => setSummaryOpen(true)}
             className="h-14 bg-[#0C5894] text-white px-4 flex items-center justify-between font-bold text-sm shrink-0 active:bg-[#094677]"
           >
-            <span>Resumen de la orden ({cartCount})</span>
+            <span>Resumen ({cartCount})</span>
             <span className="flex items-center gap-2">
-              {cartCount > 0 && <span>{formatPriceCOP(cartTotal)}</span>}
+              <span>Total a pagar: {formatPriceCOP(cartTotal)}</span>
               <ArrowUp size={18} />
             </span>
           </button>
         </div>
       )}
 
-      {/* Secondary Views */}
+      {/* Órdenes de mesa (with full Cuenta de la Mesa modal for waiters) */}
       {view === 'tables' && (
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
-          <p className="text-xs text-slate-500">Toca una mesa para iniciar un pedido rápido o cobrar una cuenta abierta.</p>
+          <p className="text-xs text-slate-500">
+            Toca una mesa ocupada para ver el <strong>total a pagar</strong> y cobrarla, o una libre para abrir pedido.
+          </p>
           <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
             {TABLES.map((t) => {
               const tOrders = openTableOrders[t] || []
@@ -654,9 +767,13 @@ export default function PosPage() {
                   key={t}
                   type="button"
                   onClick={() => {
-                    setTableNum(t)
-                    setOrderMode('En mesa')
-                    setView('quick')
+                    if (busy) {
+                      setTableDetailNum(t)
+                    } else {
+                      setTableNum(t)
+                      setOrderMode('En mesa')
+                      setView('quick')
+                    }
                   }}
                   className={`rounded-xl p-3 border text-center flex flex-col items-center gap-1 shadow-sm ${
                     busy ? 'bg-amber-50 border-amber-400 text-amber-900' : 'bg-white border-slate-200 text-slate-700'
@@ -664,9 +781,7 @@ export default function PosPage() {
                 >
                   <Utensils size={20} className={busy ? 'text-amber-600' : 'text-[#0C5894]'} />
                   <span className="font-bold text-sm">Mesa {t}</span>
-                  <span className="text-[11px] font-semibold">
-                    {busy ? formatPriceCOP(openSum) : 'Libre'}
-                  </span>
+                  <span className="text-[11px] font-semibold">{busy ? formatPriceCOP(openSum) : 'Libre'}</span>
                 </button>
               )
             })}
@@ -674,6 +789,7 @@ export default function PosPage() {
         </div>
       )}
 
+      {/* Pedidos / Pedidos en línea */}
       {(view === 'orders' || view === 'online') && (
         <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
           {(view === 'online' ? onlineOrders : orders).length === 0 ? (
@@ -685,11 +801,10 @@ export default function PosPage() {
               <div key={o.id} className="bg-white rounded-xl border border-slate-200 shadow-sm p-3.5 space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="font-bold text-sm text-[#0C5894]">
-                      {o.id} · {o.customer?.name}
-                    </p>
+                    <p className="font-bold text-sm text-[#0C5894]">{o.id} · {o.customer?.name}</p>
                     <p className="text-[11px] text-slate-500">
                       {o.mode}{o.customer?.table ? ` · Mesa ${o.customer.table}` : ''} · {o.paymentMethod}
+                      {o.createdBy ? ` · por ${o.createdBy}` : ''}
                     </p>
                   </div>
                   <div className="text-right">
@@ -697,7 +812,7 @@ export default function PosPage() {
                     <span className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ${
                       o.paymentStatus === 'PAID' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'
                     }`}>
-                      {o.paymentStatus === 'PAID' ? 'Pagado' : 'Por cobrar'}
+                      {o.paymentStatus === 'PAID' ? 'Pagado' : 'Total por cobrar'}
                     </span>
                   </div>
                 </div>
@@ -739,7 +854,141 @@ export default function PosPage() {
         </div>
       )}
 
-      {view === 'inventory' && (
+      {/* Reservas de mesa */}
+      {view === 'bookings' && (
+        <div className="flex-1 overflow-y-auto p-3 space-y-2">
+          {bookings.length === 0 ? (
+            <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500">
+              No hay reservas registradas.
+            </div>
+          ) : (
+            bookings.map((b) => (
+              <div key={b.id} className="bg-white rounded-xl border border-slate-200 p-3.5 flex justify-between gap-3">
+                <div>
+                  <p className="font-bold text-sm text-[#0C5894]">{b.name} ({b.guests} pers.)</p>
+                  <p className="text-xs text-slate-500">{b.id} · {b.phone || 'Sin teléfono'}</p>
+                </div>
+                <div className="text-right">
+                  <p className="font-bold text-sm text-slate-800">{b.date}</p>
+                  <p className="text-xs text-[#0C5894] font-semibold">{b.time}</p>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* ---- ADMIN-ONLY VIEW: Empleados y roles ---- */}
+      {view === 'users' && isAdmin && (
+        <div className="flex-1 overflow-y-auto p-3 space-y-3">
+          <form onSubmit={createStaffUser} className="bg-white rounded-xl border border-slate-200 p-4 space-y-3 shadow-sm">
+            <div className="flex items-center gap-2 text-[#0C5894]">
+              <UserPlus size={18} />
+              <h2 className="font-bold text-sm">Crear usuario de mesero o administrador</h2>
+            </div>
+            <input
+              type="text"
+              required
+              value={newUserName}
+              onChange={(e) => setNewUserName(e.target.value)}
+              placeholder="Nombre completo (ej. María Pérez)"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-[#0C5894]"
+            />
+            <input
+              type="email"
+              required
+              value={newUserEmail}
+              onChange={(e) => setNewUserEmail(e.target.value)}
+              placeholder="Correo (ej. maria@delicias.co)"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-[#0C5894]"
+            />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={newUserPass}
+                onChange={(e) => setNewUserPass(e.target.value)}
+                placeholder="Contraseña (mín. 6 caracteres)"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-[#0C5894]"
+              />
+              <select
+                value={newUserRole}
+                onChange={(e) => setNewUserRole(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm bg-white outline-none focus:border-[#0C5894]"
+              >
+                <option value="mesero">Mesero (solo pedidos y totales)</option>
+                <option value="admin">Administrador (acceso total)</option>
+              </select>
+            </div>
+            <button
+              type="submit"
+              disabled={creatingUser}
+              className="w-full bg-[#0C5894] text-white font-bold text-sm py-2.5 rounded-lg disabled:opacity-60"
+            >
+              {creatingUser ? 'Creando usuario…' : 'Crear usuario'}
+            </button>
+            <p className="text-[11px] text-slate-500">
+              Los meseros únicamente pueden tomar pedidos, manejar mesas, actualizar estados y ver el <strong>total a pagar</strong>. No pueden ver informes, gastos, cierre de caja ni crear usuarios.
+            </p>
+          </form>
+
+          <div className="space-y-2">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 px-1">
+              Personal registrado ({staffUsers.length})
+            </h3>
+            {staffUsers.length === 0 ? (
+              <div className="bg-white rounded-xl border border-slate-200 p-6 text-center text-xs text-slate-500">
+                Aún no has creado meseros. Usa el formulario de arriba para agregar el primero.
+              </div>
+            ) : (
+              staffUsers.map((u) => {
+                const active = u.active !== false
+                return (
+                  <div key={u.id} className="bg-white rounded-xl border border-slate-200 p-3 flex items-center justify-between gap-2 shadow-sm">
+                    <div className="min-w-0">
+                      <p className="font-bold text-sm text-slate-800 truncate">{u.name}</p>
+                      <p className="text-xs text-slate-500 truncate">{u.email}</p>
+                      <div className="flex items-center gap-1.5 mt-1">
+                        <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
+                          u.role === 'admin' ? 'bg-blue-100 text-[#0C5894]' : 'bg-amber-100 text-amber-800'
+                        }`}>
+                          {u.role === 'admin' ? 'Administrador' : 'Mesero'}
+                        </span>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'
+                        }`}>
+                          {active ? 'Activo' : 'Desactivado'}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => toggleUserActive(u)}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-[11px] font-bold text-slate-700"
+                      >
+                        {active ? 'Pausar' : 'Activar'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteStaffUser(u)}
+                        aria-label={`Eliminar ${u.name}`}
+                        className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    </div>
+                  </div>
+                )
+              })
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ---- ADMIN-ONLY VIEWS ---- */}
+      {view === 'inventory' && isAdmin && (
         <div className="flex-1 overflow-y-auto p-3 space-y-2">
           {menuItems.map((item) => {
             const avail = item.available !== false
@@ -767,7 +1016,7 @@ export default function PosPage() {
         </div>
       )}
 
-      {view === 'report' && (
+      {view === 'report' && isAdmin && (
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
           <div className="grid grid-cols-2 gap-2.5">
             <div className="bg-white rounded-xl border border-slate-200 p-4">
@@ -803,7 +1052,7 @@ export default function PosPage() {
         </div>
       )}
 
-      {view === 'expenses' && (
+      {view === 'expenses' && isAdmin && (
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
           <form onSubmit={addExpense} className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
             <h2 className="font-bold text-sm text-[#0C5894]">Registrar gasto de caja</h2>
@@ -862,30 +1111,7 @@ export default function PosPage() {
         </div>
       )}
 
-      {view === 'bookings' && (
-        <div className="flex-1 overflow-y-auto p-3 space-y-2">
-          {bookings.length === 0 ? (
-            <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500">
-              No hay reservas registradas.
-            </div>
-          ) : (
-            bookings.map((b) => (
-              <div key={b.id} className="bg-white rounded-xl border border-slate-200 p-3.5 flex justify-between gap-3">
-                <div>
-                  <p className="font-bold text-sm text-[#0C5894]">{b.name} ({b.guests} pers.)</p>
-                  <p className="text-xs text-slate-500">{b.id} · {b.phone || 'Sin teléfono'}</p>
-                </div>
-                <div className="text-right">
-                  <p className="font-bold text-sm text-slate-800">{b.date}</p>
-                  <p className="text-xs text-[#0C5894] font-semibold">{b.time}</p>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-      )}
-
-      {view === 'closing' && (
+      {view === 'closing' && isAdmin && (
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
           <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
             <h2 className="font-bold text-base text-[#0C5894]">Cierre de caja (Fin del día)</h2>
@@ -919,7 +1145,7 @@ export default function PosPage() {
         </div>
       )}
 
-      {/* Left Slide-Over Navigation Drawer (exact RePOS screenshot #7 style) */}
+      {/* Left Slide-Over Drawer (filters properly by role & tab!) */}
       <AnimatePresence>
         {drawerOpen && (
           <>
@@ -939,13 +1165,14 @@ export default function PosPage() {
               transition={{ type: 'spring', damping: 30, stiffness: 320 }}
               className="fixed left-0 top-0 bottom-0 z-50 w-[285px] max-w-[85vw] bg-white shadow-2xl flex flex-col"
             >
-              {/* Staff Header */}
               <div className="p-4 flex items-center justify-between gap-2 border-b border-slate-100">
                 <div className="flex items-center gap-3 min-w-0">
                   <img src="/logo.png?v=2" alt="" className="w-11 h-11 rounded-full object-cover border border-slate-200 shrink-0" />
                   <div className="min-w-0">
-                    <p className="text-xs text-slate-500 truncate">{auth.email}</p>
-                    <p className="text-sm font-bold text-[#0C5894]">ADMINISTRACIÓN</p>
+                    <p className="text-xs font-semibold text-slate-700 truncate">{auth.user?.name || auth.user?.email}</p>
+                    <p className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0C5894]">
+                      {isAdmin ? <><ShieldCheck size={12} /> ADMINISTRACIÓN</> : 'MESERO'}
+                    </p>
                   </div>
                 </div>
                 <button
@@ -959,45 +1186,42 @@ export default function PosPage() {
                 </button>
               </div>
 
-              {/* Dual Pill Switcher */}
-              <div className="p-3 grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setDrawerTab('caja')}
-                  className={`py-2 px-2 rounded-xl border text-[11px] font-bold transition-colors ${
-                    drawerTab === 'caja'
-                      ? 'border-[#0C5894] bg-[#0C5894]/10 text-[#0C5894]'
-                      : 'border-slate-200 text-slate-500'
-                  }`}
-                >
-                  MENÚS DE CAJA
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDrawerTab('admin')}
-                  className={`py-2 px-2 rounded-xl border text-[11px] font-bold transition-colors ${
-                    drawerTab === 'admin'
-                      ? 'border-[#0C5894] bg-[#0C5894]/10 text-[#0C5894]'
-                      : 'border-slate-200 text-slate-500'
-                  }`}
-                >
-                  ADMINISTRACIÓN
-                </button>
-              </div>
+              {/* Dual Pill Switcher: Admin sees both; Waiter sees ONLY Menús de Caja */}
+              {isAdmin ? (
+                <div className="p-3 grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDrawerTab('caja')}
+                    className={`py-2 px-2 rounded-xl border text-[11px] font-bold transition-colors ${
+                      drawerTab === 'caja'
+                        ? 'border-[#0C5894] bg-[#0C5894]/10 text-[#0C5894]'
+                        : 'border-slate-200 text-slate-500'
+                    }`}
+                  >
+                    MENÚS DE CAJA
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDrawerTab('admin')}
+                    className={`py-2 px-2 rounded-xl border text-[11px] font-bold transition-colors ${
+                      drawerTab === 'admin'
+                        ? 'border-[#0C5894] bg-[#0C5894]/10 text-[#0C5894]'
+                        : 'border-slate-200 text-slate-500'
+                    }`}
+                  >
+                    ADMINISTRACIÓN
+                  </button>
+                </div>
+              ) : (
+                <div className="px-3 pt-3 pb-1">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#0C5894] px-2">
+                    Menús de caja · Pedidos
+                  </p>
+                </div>
+              )}
 
-              {/* Nav List */}
               <nav className="flex-1 overflow-y-auto px-2 py-1 space-y-0.5 text-sm">
-                {[
-                  { id: 'quick', label: 'Pedido rápido', Icon: Timer, badge: null },
-                  { id: 'tables', label: 'Órdenes de mesa', Icon: Utensils, badge: Object.keys(openTableOrders).length },
-                  { id: 'orders', label: 'Pedidos', Icon: ClipboardList, badge: activeOrders.length },
-                  { id: 'online', label: 'Pedidos en línea', Icon: ShoppingBag, badge: onlineOrders.length },
-                  { id: 'inventory', label: 'Estado del inventario', Icon: PackageCheck, badge: null },
-                  { id: 'report', label: 'Informe', Icon: BarChart3, badge: null },
-                  { id: 'expenses', label: 'Gastos', Icon: Wallet, badge: null },
-                  { id: 'bookings', label: 'Reserva de mesa', Icon: CalendarDays, badge: bookings.length },
-                  { id: 'closing', label: 'Fin del día', Icon: Flag, badge: null },
-                ].map(({ id, label, Icon, badge }) => {
+                {visibleNavItems.map(({ id, label, Icon, badge }) => {
                   const active = view === id
                   return (
                     <button
@@ -1012,9 +1236,7 @@ export default function PosPage() {
                         <Icon size={19} className={active ? 'text-[#0C5894]' : 'text-[#0C5894]/80'} />
                         <span>{label}</span>
                       </span>
-                      {badge !== null && (
-                        <span className="text-xs font-bold text-[#0C5894]">{badge}</span>
-                      )}
+                      {badge !== null && <span className="text-xs font-bold text-[#0C5894]">{badge}</span>}
                     </button>
                   )
                 })}
@@ -1057,9 +1279,7 @@ export default function PosPage() {
             >
               <div className="px-4 py-3 bg-[#0C5894] text-white rounded-t-2xl flex items-center justify-between shrink-0">
                 <h2 className="font-bold text-sm">Resumen de la orden ({cartCount})</h2>
-                <button type="button" onClick={() => setSummaryOpen(false)} className="p-1">
-                  <X size={20} />
-                </button>
+                <button type="button" onClick={() => setSummaryOpen(false)} className="p-1"><X size={20} /></button>
               </div>
               <div className="flex-1 overflow-y-auto p-4 space-y-4">
                 {cart.length === 0 ? (
@@ -1183,7 +1403,7 @@ export default function PosPage() {
                     />
 
                     <div className="border-t border-slate-200 pt-3 flex items-center justify-between text-base font-bold">
-                      <span>Total</span>
+                      <span>Total a pagar</span>
                       <span className="text-[#0C5894]">{formatPriceCOP(cartTotal)} COP</span>
                     </div>
 
@@ -1206,6 +1426,89 @@ export default function PosPage() {
                     </div>
                   </>
                 )}
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
+      {/* Cuenta de la Mesa Modal (shows exact Total a pagar for waiters) */}
+      <AnimatePresence>
+        {tableDetailNum && (
+          <>
+            <motion.div
+              key="td-bg"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setTableDetailNum(null)}
+              className="fixed inset-0 z-40 bg-black/50"
+            />
+            <motion.div
+              key="td-modal"
+              initial={{ opacity: 0, scale: 0.94 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.94 }}
+              className="fixed left-4 right-4 top-1/2 -translate-y-1/2 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-[400px] max-h-[85dvh] z-50 bg-white rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+            >
+              <div className="px-4 py-3 bg-[#0C5894] text-white flex items-center justify-between">
+                <h2 className="font-bold text-sm">Cuenta · Mesa {tableDetailNum}</h2>
+                <button type="button" onClick={() => setTableDetailNum(null)}><X size={18} /></button>
+              </div>
+              <div className="p-4 overflow-y-auto space-y-3 text-xs">
+                {detailOrders.map((o) => (
+                  <div key={o.id} className="border-b border-slate-100 pb-2.5 space-y-1">
+                    <div className="flex justify-between font-bold text-slate-700">
+                      <span>{o.id} ({o.paymentStatus === 'PAID' ? 'Pagado' : 'Por cobrar'})</span>
+                      <span>{formatPriceCOP(o.total)}</span>
+                    </div>
+                    {(o.items || []).map((it) => (
+                      <div key={it.id} className="flex justify-between text-slate-500">
+                        <span>{it.qty}x {it.name}</span>
+                        <span>{formatPriceCOP(it.lineTotal)}</span>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+                <div className="pt-1 flex justify-between text-base font-bold">
+                  <span>Total de la mesa</span>
+                  <span className="text-[#0C5894]">{formatPriceCOP(detailTotal)} COP</span>
+                </div>
+                {detailUnpaidTotal > 0 && (
+                  <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2">
+                    <p className="font-bold text-amber-900">
+                      Por cobrar: {formatPriceCOP(detailUnpaidTotal)} COP
+                    </p>
+                    <div className="flex gap-2">
+                      <select
+                        value={tablePayMethod}
+                        onChange={(e) => setTablePayMethod(e.target.value)}
+                        className="rounded-lg border border-amber-300 bg-white px-2.5 py-2 text-xs font-semibold"
+                      >
+                        {PAYMENT_METHODS.map((p) => <option key={p} value={p}>{p}</option>)}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => collectWholeTable(detailOrders, tablePayMethod)}
+                        className="flex-1 bg-emerald-600 text-white font-bold py-2 rounded-lg text-xs"
+                      >
+                        Cobrar mesa
+                      </button>
+                    </div>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTableNum(tableDetailNum)
+                    setOrderMode('En mesa')
+                    setTableDetailNum(null)
+                    setView('quick')
+                  }}
+                  className="w-full bg-[#0C5894] text-white font-bold py-2.5 rounded-xl text-xs"
+                >
+                  + Agregar más platos a Mesa {tableDetailNum}
+                </button>
               </div>
             </motion.div>
           </>

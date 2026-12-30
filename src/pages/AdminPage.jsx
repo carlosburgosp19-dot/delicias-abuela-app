@@ -34,14 +34,16 @@ export default function AdminPage({ onMenuUpdated }) {
     fetch('/api/auth/me', { credentials: 'include' })
       .then((r) => r.json())
       .then((json) => {
-        if (json.authenticated) {
-          setAuth({ checked: true, authenticated: true, email: json.admin?.email || '' })
+        if (json.authenticated && json.user?.role === 'admin') {
+          setAuth({ checked: true, authenticated: true, email: json.user.email || '', denied: false })
           loadOverview()
+        } else if (json.authenticated && json.user?.role !== 'admin') {
+          setAuth({ checked: true, authenticated: false, email: json.user?.email || '', denied: true })
         } else {
-          setAuth({ checked: true, authenticated: false, email: '' })
+          setAuth({ checked: true, authenticated: false, email: '', denied: false })
         }
       })
-      .catch(() => setAuth({ checked: true, authenticated: false, email: '' }))
+      .catch(() => setAuth({ checked: true, authenticated: false, email: '', denied: false }))
   }, [loadOverview])
 
   const handleLogin = async (e) => {
@@ -58,9 +60,12 @@ export default function AdminPage({ onMenuUpdated }) {
       const json = await resp.json()
       if (!resp.ok) {
         setLoginError(json?.error || 'Credenciales inválidas.')
+      } else if (json.user?.role !== 'admin') {
+        setPassword('')
+        setAuth({ checked: true, authenticated: false, email: json.user?.email || email, denied: true })
       } else {
         setPassword('')
-        setAuth({ checked: true, authenticated: true, email: json.admin?.email || email })
+        setAuth({ checked: true, authenticated: true, email: json.user?.email || email, denied: false })
         await loadOverview()
       }
     } catch {
@@ -94,6 +99,28 @@ export default function AdminPage({ onMenuUpdated }) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center text-stone gap-2 text-sm">
         <Loader2 size={18} className="animate-spin text-amber" /> Verificando sesión…
+      </div>
+    )
+  }
+
+  if (auth.denied) {
+    return (
+      <div className="max-w-sm mx-auto px-4 py-16">
+        <div className="bg-surface border border-white/10 rounded-2xl p-6 text-center space-y-4">
+          <ShieldCheck size={32} className="mx-auto text-amber" />
+          <h1 className="font-display font-bold text-cream text-xl">Solo administrador</h1>
+          <p className="text-xs text-stone leading-relaxed">
+            Tu cuenta ({auth.email}) tiene rol de <strong>Mesero</strong>. Para tomar pedidos y ver el total a pagar usa la App POS.
+          </p>
+          <div className="flex flex-col gap-2">
+            <Link to="/pos" className="bg-[#0C5894] text-white font-body font-bold text-xs px-4 py-3 rounded-lg hover:bg-[#094677]">
+              Abrir App POS
+            </Link>
+            <button type="button" onClick={handleLogout} className="btn-ghost text-xs py-2.5">
+              Cambiar de cuenta
+            </button>
+          </div>
+        </div>
       </div>
     )
   }
