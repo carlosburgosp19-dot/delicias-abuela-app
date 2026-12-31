@@ -11,7 +11,7 @@ import { zones } from '@/data/zones'
 import { business } from '@/data/business'
 import { formatPriceCOP } from '@/utils/whatsapp'
 
-const POS_BLUE = '#0C5894'
+const THEME_DARK = '#0B0A09'
 const PAYMENT_METHODS = ['Efectivo', 'Nequi', 'Daviplata', 'Transferencia']
 const TABLES = Array.from({ length: 12 }, (_, i) => String(i + 1))
 
@@ -30,16 +30,15 @@ const NEXT_STATUS = {
 }
 
 export default function PosPage() {
-  // Auth state with role ('admin' | 'mesero')
   const [auth, setAuth] = useState({ checked: false, authenticated: false, user: null })
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loginError, setLoginError] = useState('')
   const [loggingIn, setLoggingIn] = useState(false)
 
-  const isAdmin = auth.user?.role === 'admin'
+  const userRole = auth.user?.role
+  const isAdmin = userRole === 'admin'
 
-  // Data state
   const [menuItems, setMenuItems] = useState(staticMenu)
   const [orders, setOrders] = useState([])
   const [bookings, setBookings] = useState([])
@@ -49,12 +48,10 @@ export default function PosPage() {
   const [lastSynced, setLastSynced] = useState(null)
   const [toast, setToast] = useState(null)
 
-  // Navigation state
   const [drawerOpen, setDrawerOpen] = useState(false)
-  const [drawerTab, setDrawerTab] = useState('caja') // 'caja' | 'admin'
-  const [view, setView] = useState('quick') // quick | tables | orders | online | bookings | users | inventory | report | expenses | closing
+  const [drawerTab, setDrawerTab] = useState('caja')
+  const [view, setView] = useState('quick')
 
-  // Quick Order (RePOS) state
   const [activeCat, setActiveCat] = useState('entradas')
   const [query, setQuery] = useState('')
   const [multiplier, setMultiplier] = useState(1)
@@ -73,12 +70,10 @@ export default function PosPage() {
   const [notes, setNotes] = useState('')
   const [submittingOrder, setSubmittingOrder] = useState(false)
 
-  // Expense form (admin only)
   const [expDesc, setExpDesc] = useState('')
   const [expCat, setExpCat] = useState('Insumos')
   const [expAmount, setExpAmount] = useState('')
 
-  // Create staff user form (admin only)
   const [newUserName, setNewUserName] = useState('')
   const [newUserEmail, setNewUserEmail] = useState('')
   const [newUserPass, setNewUserPass] = useState('')
@@ -90,7 +85,7 @@ export default function PosPage() {
     window.setTimeout(() => setToast(null), 2800)
   }, [])
 
-  // Switch manifest & theme color for staff POS installability
+  // Manifest y color de barra oscuro igual que la página web original
   useEffect(() => {
     const manifestLink = document.querySelector('link[rel="manifest"]')
     const prevManifest = manifestLink?.getAttribute('href')
@@ -99,8 +94,8 @@ export default function PosPage() {
     const prevTitle = document.title
 
     if (manifestLink) manifestLink.setAttribute('href', '/manifest-pos.webmanifest')
-    if (themeMeta) themeMeta.setAttribute('content', POS_BLUE)
-    document.title = 'Delicias POS · Empleados'
+    if (themeMeta) themeMeta.setAttribute('content', THEME_DARK)
+    document.title = 'Delicias De la Abuela'
 
     return () => {
       if (manifestLink && prevManifest) manifestLink.setAttribute('href', prevManifest)
@@ -136,9 +131,9 @@ export default function PosPage() {
   }, [showToast])
 
   const refreshData = useCallback(() => {
-    if (auth.user?.role) return loadDataForRole(auth.user.role)
+    if (userRole) return loadDataForRole(userRole)
     return undefined
-  }, [auth.user?.role, loadDataForRole])
+  }, [userRole, loadDataForRole])
 
   useEffect(() => {
     let active = true
@@ -199,7 +194,6 @@ export default function PosPage() {
     setDrawerOpen(false)
   }
 
-  // Cart & keypad helpers (RePOS style)
   const tapDish = (product) => {
     if (product.available === false) {
       showToast(`${product.name} está agotado`, 'err')
@@ -417,7 +411,6 @@ export default function PosPage() {
     }
   }
 
-  // Computed metrics
   const filteredDishes = useMemo(() => {
     const q = query.trim().toLowerCase()
     return menuItems.filter((item) => {
@@ -497,41 +490,54 @@ export default function PosPage() {
 
   const visibleNavItems = isAdmin && drawerTab === 'admin' ? adminNavItems : cajaNavItems
 
-  // Active table detail modal data
   const detailOrders = tableDetailNum ? (openTableOrders[tableDetailNum] || []) : []
   const detailTotal = detailOrders.reduce((s, o) => s + (o.total || 0), 0)
   const detailUnpaidTotal = detailOrders.filter((o) => o.paymentStatus !== 'PAID').reduce((s, o) => s + (o.total || 0), 0)
 
   if (!auth.checked) {
     return (
-      <div className="min-h-dvh bg-[#F4F6F9] flex items-center justify-center text-[#0C5894] gap-2 text-sm font-medium">
-        <Loader2 size={20} className="animate-spin" /> Cargando Delicias POS…
+      <div className="min-h-dvh bg-[#0B0A09] flex items-center justify-center text-[#D89A52] gap-2 text-sm font-body font-medium">
+        <Loader2 size={20} className="animate-spin" /> Cargando Delicias…
       </div>
     )
   }
 
-  // Staff Login View
+  // Pantalla de acceso oscura y cálida (misma paleta que la web original)
   if (!auth.authenticated) {
     return (
-      <div className="min-h-dvh bg-[#F4F6F9] flex flex-col">
-        <div className="bg-[#0C5894] text-white px-4 py-4 flex items-center gap-3 shadow-md">
-          <img src="/logo.png?v=2" alt={business.shortName} className="w-9 h-9 rounded-full object-cover bg-white/10" />
+      <div className="min-h-dvh bg-[#0B0A09] text-[#F6F2EA] flex flex-col">
+        <div className="bg-[#11100E] border-b border-[#D89A52]/25 px-4 py-4 flex items-center gap-3 shadow-lg shadow-black/40">
+          <img
+            src="/logo.png?v=2"
+            alt={business.shortName}
+            className="w-10 h-10 rounded-full object-cover ring-1 ring-[#D89A52]/40 shrink-0"
+          />
           <div>
-            <h1 className="font-bold text-base leading-tight">Delicias POS · Empleados</h1>
-            <p className="text-[11px] text-white/80">Acceso para meseros y administración</p>
+            <h1 className="font-display font-semibold text-[#F6F2EA] text-base leading-tight">
+              Delicias De la Abuela
+            </h1>
+            <p className="text-[11px] text-[#B8B0A4]">Acceso para meseros y administración</p>
           </div>
         </div>
+
         <div className="flex-1 flex items-center justify-center p-4">
-          <form onSubmit={handleLogin} className="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-lg p-6 space-y-4">
-            <div className="flex items-center gap-2.5 text-[#0C5894]">
-              <Lock size={20} />
-              <h2 className="font-bold text-lg text-slate-800">Acceso del personal</h2>
+          <form
+            onSubmit={handleLogin}
+            className="w-full max-w-sm bg-[#151412] rounded-2xl border border-white/10 shadow-2xl shadow-black/60 p-6 space-y-4"
+          >
+            <div className="flex items-center gap-2.5 text-[#D89A52]">
+              <span className="w-9 h-9 rounded-xl bg-[#D89A52]/15 flex items-center justify-center">
+                <Lock size={18} />
+              </span>
+              <h2 className="font-display font-semibold text-lg text-[#F6F2EA]">Acceso del personal</h2>
             </div>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-[#B8B0A4] leading-relaxed">
               Inicia sesión con tu cuenta de mesero o de administrador. Los permisos se verifican en el servidor.
             </p>
             <div className="space-y-1">
-              <label htmlFor="pos-email" className="text-xs font-semibold text-slate-600">Correo</label>
+              <label htmlFor="pos-email" className="text-[11px] font-body uppercase tracking-wider text-[#B8B0A4]">
+                Correo
+              </label>
               <input
                 id="pos-email"
                 type="email"
@@ -539,11 +545,13 @@ export default function PosPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="tu-correo@delicias.co"
-                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-3 text-sm text-slate-900 outline-none focus:border-[#0C5894] focus:ring-2 focus:ring-[#0C5894]/20"
+                className="w-full rounded-xl border border-white/15 bg-[#0B0A09] px-3.5 py-3 text-sm text-[#F6F2EA] placeholder-[#B8B0A4]/50 outline-none focus:border-[#D89A52] focus:ring-2 focus:ring-[#D89A52]/25"
               />
             </div>
             <div className="space-y-1">
-              <label htmlFor="pos-pass" className="text-xs font-semibold text-slate-600">Contraseña</label>
+              <label htmlFor="pos-pass" className="text-[11px] font-body uppercase tracking-wider text-[#B8B0A4]">
+                Contraseña
+              </label>
               <input
                 id="pos-pass"
                 type="password"
@@ -551,20 +559,22 @@ export default function PosPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-3 text-sm text-slate-900 outline-none focus:border-[#0C5894] focus:ring-2 focus:ring-[#0C5894]/20"
+                className="w-full rounded-xl border border-white/15 bg-[#0B0A09] px-3.5 py-3 text-sm text-[#F6F2EA] placeholder-[#B8B0A4]/50 outline-none focus:border-[#D89A52] focus:ring-2 focus:ring-[#D89A52]/25"
               />
             </div>
             {loginError && (
-              <div className="p-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs">{loginError}</div>
+              <div className="p-2.5 rounded-xl bg-red-950/60 border border-red-400/30 text-red-200 text-xs">
+                {loginError}
+              </div>
             )}
             <button
               type="submit"
               disabled={loggingIn}
-              className="w-full bg-[#0C5894] hover:bg-[#094677] text-white font-bold text-sm py-3.5 rounded-xl transition-colors disabled:opacity-60"
+              className="w-full bg-[#D89A52] hover:bg-[#C6863E] text-[#11100E] font-body font-bold text-sm py-3.5 rounded-xl transition-colors disabled:opacity-60 shadow-lg shadow-black/30"
             >
-              {loggingIn ? 'Ingresando…' : 'Entrar a la App POS'}
+              {loggingIn ? 'Ingresando…' : 'Entrar a la App'}
             </button>
-            <a href="/" className="block text-center text-xs text-slate-500 hover:text-[#0C5894] pt-1">
+            <a href="/" className="block text-center text-xs text-[#B8B0A4] hover:text-[#D89A52] pt-1 transition-colors">
               ← Ir a la página de clientes
             </a>
           </form>
@@ -574,25 +584,25 @@ export default function PosPage() {
   }
 
   return (
-    <div className="h-dvh w-full bg-[#F4F6F9] text-slate-900 flex flex-col overflow-hidden select-none">
-      {/* Top App Bar */}
-      <header className="h-14 bg-[#0C5894] text-white px-3 flex items-center justify-between shrink-0 shadow-md z-30">
+    <div className="h-dvh w-full bg-[#0B0A09] text-[#F6F2EA] flex flex-col overflow-hidden select-none font-body">
+      {/* Barra superior oscura con acento ámbar */}
+      <header className="h-14 bg-[#11100E] border-b border-[#D89A52]/25 text-[#F6F2EA] px-3 flex items-center justify-between shrink-0 shadow-lg shadow-black/40 z-30">
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
             aria-label="Abrir menú lateral"
-            className="w-10 h-10 flex items-center justify-center rounded-lg active:bg-white/15"
+            className="w-10 h-10 flex items-center justify-center rounded-lg text-[#F6F2EA] hover:bg-white/10 active:bg-white/15"
           >
             <Menu size={22} />
           </button>
           <div className="flex items-center gap-2 min-w-0">
-            <Timer size={20} className="shrink-0 opacity-90" />
-            <h1 className="font-semibold text-base truncate">{VIEW_TITLES[view] || 'Pedido rápido'}</h1>
+            <Timer size={19} className="shrink-0 text-[#D89A52]" />
+            <h1 className="font-display font-semibold text-base truncate">{VIEW_TITLES[view] || 'Pedido rápido'}</h1>
           </div>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
-          <span className="hidden sm:inline-block text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-white/15">
+          <span className="hidden sm:inline-block text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-[#D89A52]/15 text-[#D89A52] border border-[#D89A52]/30">
             {isAdmin ? 'Admin' : 'Mesero'}
           </span>
           <button
@@ -600,17 +610,18 @@ export default function PosPage() {
             onClick={refreshData}
             title={lastSynced ? `Sincronizado ${lastSynced.toLocaleTimeString('es-CO')}` : 'Sincronizar'}
             aria-label="Sincronizar datos"
-            className="w-10 h-10 flex items-center justify-center rounded-lg active:bg-white/15"
+            className="w-10 h-10 flex items-center justify-center rounded-lg text-[#10B981] hover:bg-white/10 active:bg-white/15"
           >
-            {syncing ? <RefreshCw size={20} className="animate-spin" /> : <CloudCheck size={22} />}
+            {syncing ? <RefreshCw size={20} className="animate-spin text-[#D89A52]" /> : <CloudCheck size={22} />}
           </button>
         </div>
       </header>
 
-      {/* Main View: Pedido rápido */}
+      {/* Vista principal: Pedido rápido */}
       {view === 'quick' && (
         <div className="flex-1 flex flex-col min-h-0 relative">
-          <div className="bg-white border-b border-slate-200 flex items-center shrink-0">
+          {/* Pestañas de categorías */}
+          <div className="bg-[#11100E] border-b border-white/10 flex items-center shrink-0">
             <div className="flex-1 flex overflow-x-auto no-scrollbar px-1">
               {categories.filter((c) => c.id !== 'all').map((cat) => {
                 const isActive = activeCat === cat.id
@@ -620,12 +631,12 @@ export default function PosPage() {
                     type="button"
                     onClick={() => { setActiveCat(cat.id); setQuery('') }}
                     className={`relative px-3.5 py-3 text-xs font-bold uppercase tracking-wide whitespace-nowrap transition-colors ${
-                      isActive ? 'text-[#0C5894]' : 'text-slate-600'
+                      isActive ? 'text-[#D89A52]' : 'text-[#B8B0A4] hover:text-[#F6F2EA]'
                     }`}
                   >
                     {cat.label}
                     {isActive && (
-                      <span className="absolute left-2 right-2 bottom-0 h-[3px] bg-[#0C5894] rounded-t" />
+                      <span className="absolute left-2 right-2 bottom-0 h-[3px] bg-[#D89A52] rounded-t" />
                     )}
                   </button>
                 )
@@ -635,13 +646,14 @@ export default function PosPage() {
               type="button"
               onClick={() => { setActiveCat('all'); setQuery('') }}
               title="Ver todos los platos"
-              className="px-3 py-3 text-[#0C5894] border-l border-slate-200 shrink-0"
+              className="px-3 py-3 text-[#D89A52] border-l border-white/10 shrink-0 hover:bg-white/5"
             >
               <Menu size={18} />
             </button>
           </div>
 
           <div className="flex-1 flex min-h-0">
+            {/* Cuadrícula de platos */}
             <div className="flex-1 overflow-y-auto p-2.5 pb-20">
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
                 {filteredDishes.map((dish) => {
@@ -652,37 +664,38 @@ export default function PosPage() {
                       key={dish.id}
                       type="button"
                       onClick={() => tapDish(dish)}
-                      className={`relative bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col text-center active:scale-[0.97] transition-transform ${
-                        avail ? '' : 'opacity-50 grayscale'
+                      className={`relative bg-[#151412] rounded-xl border border-white/10 shadow-lg shadow-black/30 overflow-hidden flex flex-col text-center active:scale-[0.97] hover:border-[#D89A52]/40 transition-all ${
+                        avail ? '' : 'opacity-45 grayscale'
                       }`}
                     >
-                      <div className="relative w-full aspect-[4/3] bg-slate-100 overflow-hidden">
-                        <img src={dish.image} alt={dish.name} loading="lazy" className="w-full h-full object-cover" />
+                      <div className="relative w-full aspect-[4/3] bg-[#ECE6DA] overflow-hidden">
+                        <img src={dish.image} alt={dish.name} loading="lazy" className="w-full h-full object-cover opacity-100" />
                         {inCart && (
-                          <span className="absolute top-1.5 right-1.5 min-w-[24px] h-6 px-1.5 rounded-full bg-[#0C5894] text-white text-xs font-bold flex items-center justify-center shadow">
+                          <span className="absolute top-1.5 right-1.5 min-w-[24px] h-6 px-1.5 rounded-full bg-[#D89A52] text-[#11100E] text-xs font-bold flex items-center justify-center shadow-md">
                             {inCart.qty}
                           </span>
                         )}
                         {!avail && (
-                          <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-bold uppercase">
+                          <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-red-900/90 border border-red-400/40 text-red-100 text-[10px] font-bold uppercase">
                             Agotado
                           </span>
                         )}
                       </div>
                       <div className="p-2 flex-1 flex flex-col justify-between gap-0.5">
-                        <span className="text-[12px] font-bold text-[#0C5894] leading-tight line-clamp-2">{dish.name}</span>
-                        <span className="text-[12px] font-semibold text-slate-600">{formatPriceCOP(dish.price)}</span>
+                        <span className="text-[12px] font-bold text-[#F6F2EA] leading-tight line-clamp-2">{dish.name}</span>
+                        <span className="text-[12px] font-bold text-[#D89A52]">{formatPriceCOP(dish.price)}</span>
                       </div>
                     </button>
                   )
                 })}
               </div>
               {filteredDishes.length === 0 && (
-                <div className="text-center py-12 text-slate-500 text-sm">No se encontraron platos.</div>
+                <div className="text-center py-12 text-[#B8B0A4] text-sm">No se encontraron platos.</div>
               )}
             </div>
 
-            <aside className="w-[54px] sm:w-[64px] bg-white border-l border-slate-200 flex flex-col p-1 gap-1 overflow-y-auto shrink-0">
+            {/* Teclado numérico lateral 0..9 */}
+            <aside className="w-[54px] sm:w-[64px] bg-[#11100E] border-l border-white/10 flex flex-col p-1 gap-1 overflow-y-auto shrink-0">
               {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((num) => {
                 const active = multiplier === num
                 return (
@@ -692,30 +705,32 @@ export default function PosPage() {
                     onClick={() => setMultiplier(num === 0 ? 1 : num)}
                     className={`flex-1 min-h-[38px] rounded-lg border text-sm font-bold transition-colors ${
                       active
-                        ? 'bg-[#0C5894] border-[#0C5894] text-white shadow-sm'
-                        : 'bg-white border-slate-200 text-[#0C5894] active:bg-slate-100'
+                        ? 'bg-[#D89A52] border-[#D89A52] text-[#11100E] shadow-sm'
+                        : 'bg-[#151412] border-white/10 text-[#F6F2EA] active:bg-[#D89A52]/20'
                     }`}
                   >
                     {num}
                   </button>
                 )
               })}
-              <div className="text-center text-[10px] font-bold text-slate-400 py-0.5">x{multiplier}</div>
+              <div className="text-center text-[10px] font-bold text-[#D89A52] py-0.5">x{multiplier}</div>
             </aside>
           </div>
 
+          {/* Botón flotante de Mesas */}
           <button
             type="button"
             onClick={() => setTablePickerOpen(true)}
             title="Seleccionar mesa"
-            className="absolute left-3 bottom-[114px] w-12 h-12 rounded-full bg-[#0C5894] text-white shadow-lg flex flex-col items-center justify-center active:scale-95 transition-transform z-20"
+            className="absolute left-3 bottom-[114px] w-12 h-12 rounded-full bg-[#D89A52] text-[#11100E] shadow-xl shadow-black/60 flex flex-col items-center justify-center active:scale-95 transition-transform z-20"
           >
             <Store size={19} />
             <span className="text-[8px] font-bold leading-none mt-0.5">M{tableNum}</span>
           </button>
 
-          <div className="bg-white border-t border-slate-200 px-2.5 py-2 flex items-center gap-2 shrink-0">
-            <div className="w-9 h-9 rounded-lg bg-[#0C5894] text-white flex items-center justify-center shrink-0">
+          {/* Barra inferior de búsqueda */}
+          <div className="bg-[#11100E] border-t border-white/10 px-2.5 py-2 flex items-center gap-2 shrink-0">
+            <div className="w-9 h-9 rounded-lg bg-[#D89A52] text-[#11100E] flex items-center justify-center shrink-0">
               <Search size={18} />
             </div>
             <input
@@ -723,24 +738,25 @@ export default function PosPage() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Ingrese el nombre del plato..."
-              className="flex-1 bg-transparent border-b border-slate-300 focus:border-[#0C5894] py-1.5 text-sm text-slate-800 placeholder-slate-400 outline-none"
+              className="flex-1 bg-transparent border-b border-white/20 focus:border-[#D89A52] py-1.5 text-sm text-[#F6F2EA] placeholder-[#B8B0A4]/60 outline-none"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label="Limpiar búsqueda"
-                className="w-8 h-8 rounded-full border border-slate-300 text-slate-500 flex items-center justify-center"
+                className="w-8 h-8 rounded-full border border-white/20 text-[#B8B0A4] hover:text-[#F6F2EA] flex items-center justify-center"
               >
                 <X size={15} />
               </button>
             )}
           </div>
 
+          {/* Barra fija inferior de resumen (ámbar como la web original) */}
           <button
             type="button"
             onClick={() => setSummaryOpen(true)}
-            className="h-14 bg-[#0C5894] text-white px-4 flex items-center justify-between font-bold text-sm shrink-0 active:bg-[#094677]"
+            className="h-14 bg-[#D89A52] hover:bg-[#C6863E] text-[#11100E] px-4 flex items-center justify-between font-bold text-sm shrink-0 transition-colors"
           >
             <span>Resumen ({cartCount})</span>
             <span className="flex items-center gap-2">
@@ -751,11 +767,11 @@ export default function PosPage() {
         </div>
       )}
 
-      {/* Órdenes de mesa (with full Cuenta de la Mesa modal for waiters) */}
+      {/* Órdenes de mesa */}
       {view === 'tables' && (
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
-          <p className="text-xs text-slate-500">
-            Toca una mesa ocupada para ver el <strong>total a pagar</strong> y cobrarla, o una libre para abrir pedido.
+          <p className="text-xs text-[#B8B0A4]">
+            Toca una mesa ocupada para ver el <strong className="text-[#F6F2EA]">total a pagar</strong> y cobrarla, o una libre para abrir pedido.
           </p>
           <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
             {TABLES.map((t) => {
@@ -775,13 +791,17 @@ export default function PosPage() {
                       setView('quick')
                     }
                   }}
-                  className={`rounded-xl p-3 border text-center flex flex-col items-center gap-1 shadow-sm ${
-                    busy ? 'bg-amber-50 border-amber-400 text-amber-900' : 'bg-white border-slate-200 text-slate-700'
+                  className={`rounded-xl p-3 border text-center flex flex-col items-center gap-1 shadow-lg shadow-black/25 ${
+                    busy
+                      ? 'bg-[#D89A52]/15 border-[#D89A52] text-[#F6F2EA]'
+                      : 'bg-[#151412] border-white/10 text-[#B8B0A4] hover:border-[#D89A52]/40'
                   }`}
                 >
-                  <Utensils size={20} className={busy ? 'text-amber-600' : 'text-[#0C5894]'} />
-                  <span className="font-bold text-sm">Mesa {t}</span>
-                  <span className="text-[11px] font-semibold">{busy ? formatPriceCOP(openSum) : 'Libre'}</span>
+                  <Utensils size={20} className={busy ? 'text-[#D89A52]' : 'text-[#B8B0A4]'} />
+                  <span className="font-bold text-sm text-[#F6F2EA]">Mesa {t}</span>
+                  <span className={`text-[11px] font-semibold ${busy ? 'text-[#D89A52]' : 'text-[#10B981]'}`}>
+                    {busy ? formatPriceCOP(openSum) : 'Libre'}
+                  </span>
                 </button>
               )
             })}
@@ -793,47 +813,49 @@ export default function PosPage() {
       {(view === 'orders' || view === 'online') && (
         <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
           {(view === 'online' ? onlineOrders : orders).length === 0 ? (
-            <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500">
+            <div className="bg-[#151412] rounded-xl border border-white/10 p-8 text-center text-sm text-[#B8B0A4]">
               No hay pedidos registrados todavía.
             </div>
           ) : (
             (view === 'online' ? onlineOrders : orders).map((o) => (
-              <div key={o.id} className="bg-white rounded-xl border border-slate-200 shadow-sm p-3.5 space-y-2.5">
+              <div key={o.id} className="bg-[#151412] rounded-xl border border-white/10 shadow-lg shadow-black/30 p-3.5 space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="font-bold text-sm text-[#0C5894]">{o.id} · {o.customer?.name}</p>
-                    <p className="text-[11px] text-slate-500">
+                    <p className="font-bold text-sm text-[#D89A52]">{o.id} · {o.customer?.name}</p>
+                    <p className="text-[11px] text-[#B8B0A4]">
                       {o.mode}{o.customer?.table ? ` · Mesa ${o.customer.table}` : ''} · {o.paymentMethod}
                       {o.createdBy ? ` · por ${o.createdBy}` : ''}
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className="font-bold text-sm text-slate-900">{formatPriceCOP(o.total)}</p>
-                    <span className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                      o.paymentStatus === 'PAID' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'
+                    <p className="font-bold text-sm text-[#F6F2EA]">{formatPriceCOP(o.total)}</p>
+                    <span className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                      o.paymentStatus === 'PAID'
+                        ? 'bg-[#10B981]/15 text-[#10B981] border-[#10B981]/30'
+                        : 'bg-[#D89A52]/15 text-[#D89A52] border-[#D89A52]/30'
                     }`}>
                       {o.paymentStatus === 'PAID' ? 'Pagado' : 'Total por cobrar'}
                     </span>
                   </div>
                 </div>
-                <div className="text-xs text-slate-600 border-t border-slate-100 pt-2 space-y-0.5">
+                <div className="text-xs text-[#B8B0A4] border-t border-white/10 pt-2 space-y-0.5">
                   {(o.items || []).map((it) => (
                     <div key={it.id} className="flex justify-between">
-                      <span>{it.qty}x {it.name}</span>
+                      <span className="text-[#F6F2EA]">{it.qty}x {it.name}</span>
                       <span>{formatPriceCOP(it.lineTotal)}</span>
                     </div>
                   ))}
-                  {o.notes && <p className="italic text-slate-500 pt-1">Nota: {o.notes}</p>}
+                  {o.notes && <p className="italic text-[#B8B0A4]/80 pt-1">Nota: {o.notes}</p>}
                 </div>
                 <div className="flex flex-wrap gap-2 pt-1">
-                  <span className="text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700">
+                  <span className="text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-[#0B0A09] border border-white/10 text-[#F6F2EA]">
                     {STATUS_LABEL[o.status] || o.status}
                   </span>
                   {NEXT_STATUS[o.status] && (
                     <button
                       type="button"
                       onClick={() => advanceOrderStatus(o)}
-                      className="flex-1 bg-[#0C5894] text-white text-xs font-bold px-3 py-1.5 rounded-lg"
+                      className="flex-1 bg-[#D89A52] hover:bg-[#C6863E] text-[#11100E] text-xs font-bold px-3 py-1.5 rounded-lg"
                     >
                       Pasar a {STATUS_LABEL[NEXT_STATUS[o.status]]}
                     </button>
@@ -842,7 +864,7 @@ export default function PosPage() {
                     <button
                       type="button"
                       onClick={() => markOrderPaid(o, o.paymentMethod || 'Efectivo')}
-                      className="bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg"
+                      className="bg-[#10B981] hover:bg-[#0EA472] text-white text-xs font-bold px-3 py-1.5 rounded-lg"
                     >
                       Marcar cobrado
                     </button>
@@ -858,19 +880,19 @@ export default function PosPage() {
       {view === 'bookings' && (
         <div className="flex-1 overflow-y-auto p-3 space-y-2">
           {bookings.length === 0 ? (
-            <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500">
+            <div className="bg-[#151412] rounded-xl border border-white/10 p-8 text-center text-sm text-[#B8B0A4]">
               No hay reservas registradas.
             </div>
           ) : (
             bookings.map((b) => (
-              <div key={b.id} className="bg-white rounded-xl border border-slate-200 p-3.5 flex justify-between gap-3">
+              <div key={b.id} className="bg-[#151412] rounded-xl border border-white/10 p-3.5 flex justify-between gap-3">
                 <div>
-                  <p className="font-bold text-sm text-[#0C5894]">{b.name} ({b.guests} pers.)</p>
-                  <p className="text-xs text-slate-500">{b.id} · {b.phone || 'Sin teléfono'}</p>
+                  <p className="font-bold text-sm text-[#F6F2EA]">{b.name} ({b.guests} pers.)</p>
+                  <p className="text-xs text-[#B8B0A4]">{b.id} · {b.phone || 'Sin teléfono'}</p>
                 </div>
                 <div className="text-right">
-                  <p className="font-bold text-sm text-slate-800">{b.date}</p>
-                  <p className="text-xs text-[#0C5894] font-semibold">{b.time}</p>
+                  <p className="font-bold text-sm text-[#F6F2EA]">{b.date}</p>
+                  <p className="text-xs text-[#D89A52] font-semibold">{b.time}</p>
                 </div>
               </div>
             ))
@@ -878,13 +900,13 @@ export default function PosPage() {
         </div>
       )}
 
-      {/* ---- ADMIN-ONLY VIEW: Empleados y roles ---- */}
+      {/* SOLO ADMIN: Empleados y roles */}
       {view === 'users' && isAdmin && (
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
-          <form onSubmit={createStaffUser} className="bg-white rounded-xl border border-slate-200 p-4 space-y-3 shadow-sm">
-            <div className="flex items-center gap-2 text-[#0C5894]">
+          <form onSubmit={createStaffUser} className="bg-[#151412] rounded-xl border border-white/10 p-4 space-y-3 shadow-lg shadow-black/30">
+            <div className="flex items-center gap-2 text-[#D89A52]">
               <UserPlus size={18} />
-              <h2 className="font-bold text-sm">Crear usuario de mesero o administrador</h2>
+              <h2 className="font-display font-semibold text-sm text-[#F6F2EA]">Crear usuario de mesero o administrador</h2>
             </div>
             <input
               type="text"
@@ -892,7 +914,7 @@ export default function PosPage() {
               value={newUserName}
               onChange={(e) => setNewUserName(e.target.value)}
               placeholder="Nombre completo (ej. María Pérez)"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-[#0C5894]"
+              className="w-full rounded-lg border border-white/15 bg-[#0B0A09] px-3 py-2.5 text-sm text-[#F6F2EA] placeholder-[#B8B0A4]/50 outline-none focus:border-[#D89A52]"
             />
             <input
               type="email"
@@ -900,7 +922,7 @@ export default function PosPage() {
               value={newUserEmail}
               onChange={(e) => setNewUserEmail(e.target.value)}
               placeholder="Correo (ej. maria@delicias.co)"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-[#0C5894]"
+              className="w-full rounded-lg border border-white/15 bg-[#0B0A09] px-3 py-2.5 text-sm text-[#F6F2EA] placeholder-[#B8B0A4]/50 outline-none focus:border-[#D89A52]"
             />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <input
@@ -910,12 +932,12 @@ export default function PosPage() {
                 value={newUserPass}
                 onChange={(e) => setNewUserPass(e.target.value)}
                 placeholder="Contraseña (mín. 6 caracteres)"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-[#0C5894]"
+                className="w-full rounded-lg border border-white/15 bg-[#0B0A09] px-3 py-2.5 text-sm text-[#F6F2EA] placeholder-[#B8B0A4]/50 outline-none focus:border-[#D89A52]"
               />
               <select
                 value={newUserRole}
                 onChange={(e) => setNewUserRole(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm bg-white outline-none focus:border-[#0C5894]"
+                className="w-full rounded-lg border border-white/15 bg-[#0B0A09] px-3 py-2.5 text-sm text-[#F6F2EA] outline-none focus:border-[#D89A52]"
               >
                 <option value="mesero">Mesero (solo pedidos y totales)</option>
                 <option value="admin">Administrador (acceso total)</option>
@@ -924,39 +946,43 @@ export default function PosPage() {
             <button
               type="submit"
               disabled={creatingUser}
-              className="w-full bg-[#0C5894] text-white font-bold text-sm py-2.5 rounded-lg disabled:opacity-60"
+              className="w-full bg-[#D89A52] hover:bg-[#C6863E] text-[#11100E] font-bold text-sm py-2.5 rounded-lg disabled:opacity-60"
             >
               {creatingUser ? 'Creando usuario…' : 'Crear usuario'}
             </button>
-            <p className="text-[11px] text-slate-500">
-              Los meseros únicamente pueden tomar pedidos, manejar mesas, actualizar estados y ver el <strong>total a pagar</strong>. No pueden ver informes, gastos, cierre de caja ni crear usuarios.
+            <p className="text-[11px] text-[#B8B0A4]">
+              Los meseros únicamente pueden tomar pedidos, manejar mesas, actualizar estados y ver el <strong className="text-[#F6F2EA]">total a pagar</strong>. No pueden ver informes, gastos, cierre de caja ni crear usuarios.
             </p>
           </form>
 
           <div className="space-y-2">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 px-1">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#B8B0A4] px-1">
               Personal registrado ({staffUsers.length})
             </h3>
             {staffUsers.length === 0 ? (
-              <div className="bg-white rounded-xl border border-slate-200 p-6 text-center text-xs text-slate-500">
+              <div className="bg-[#151412] rounded-xl border border-white/10 p-6 text-center text-xs text-[#B8B0A4]">
                 Aún no has creado meseros. Usa el formulario de arriba para agregar el primero.
               </div>
             ) : (
               staffUsers.map((u) => {
                 const active = u.active !== false
                 return (
-                  <div key={u.id} className="bg-white rounded-xl border border-slate-200 p-3 flex items-center justify-between gap-2 shadow-sm">
+                  <div key={u.id} className="bg-[#151412] rounded-xl border border-white/10 p-3 flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="font-bold text-sm text-slate-800 truncate">{u.name}</p>
-                      <p className="text-xs text-slate-500 truncate">{u.email}</p>
+                      <p className="font-bold text-sm text-[#F6F2EA] truncate">{u.name}</p>
+                      <p className="text-xs text-[#B8B0A4] truncate">{u.email}</p>
                       <div className="flex items-center gap-1.5 mt-1">
-                        <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
-                          u.role === 'admin' ? 'bg-blue-100 text-[#0C5894]' : 'bg-amber-100 text-amber-800'
+                        <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${
+                          u.role === 'admin'
+                            ? 'bg-[#D89A52]/15 text-[#D89A52] border-[#D89A52]/30'
+                            : 'bg-white/10 text-[#F6F2EA] border-white/20'
                         }`}>
                           {u.role === 'admin' ? 'Administrador' : 'Mesero'}
                         </span>
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                          active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                          active
+                            ? 'bg-[#10B981]/15 text-[#10B981] border-[#10B981]/30'
+                            : 'bg-red-950/60 text-red-300 border-red-400/30'
                         }`}>
                           {active ? 'Activo' : 'Desactivado'}
                         </span>
@@ -966,7 +992,7 @@ export default function PosPage() {
                       <button
                         type="button"
                         onClick={() => toggleUserActive(u)}
-                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-[11px] font-bold text-slate-700"
+                        className="px-2.5 py-1.5 rounded-lg border border-white/20 text-[11px] font-bold text-[#F6F2EA] hover:bg-white/10"
                       >
                         {active ? 'Pausar' : 'Activar'}
                       </button>
@@ -974,7 +1000,7 @@ export default function PosPage() {
                         type="button"
                         onClick={() => deleteStaffUser(u)}
                         aria-label={`Eliminar ${u.name}`}
-                        className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"
+                        className="p-2 rounded-lg text-[#B8B0A4] hover:text-red-400 hover:bg-red-950/40"
                       >
                         <Trash2 size={16} />
                       </button>
@@ -987,25 +1013,27 @@ export default function PosPage() {
         </div>
       )}
 
-      {/* ---- ADMIN-ONLY VIEWS ---- */}
+      {/* SOLO ADMIN: Inventario */}
       {view === 'inventory' && isAdmin && (
         <div className="flex-1 overflow-y-auto p-3 space-y-2">
           {menuItems.map((item) => {
             const avail = item.available !== false
             return (
-              <div key={item.id} className="bg-white rounded-xl border border-slate-200 p-2.5 flex items-center justify-between gap-3">
+              <div key={item.id} className="bg-[#151412] rounded-xl border border-white/10 p-2.5 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <img src={item.image} alt="" className="w-12 h-12 rounded-lg object-cover shrink-0 bg-slate-100" />
+                  <img src={item.image} alt="" className="w-12 h-12 rounded-lg object-cover shrink-0 bg-[#ECE6DA]" />
                   <div className="min-w-0">
-                    <p className="font-bold text-sm text-slate-800 truncate">{item.name}</p>
-                    <p className="text-xs text-[#0C5894] font-semibold">{formatPriceCOP(item.price)}</p>
+                    <p className="font-bold text-sm text-[#F6F2EA] truncate">{item.name}</p>
+                    <p className="text-xs text-[#D89A52] font-semibold">{formatPriceCOP(item.price)}</p>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => toggleAvailability(item)}
-                  className={`shrink-0 px-3 py-2 rounded-lg text-xs font-bold ${
-                    avail ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'
+                  className={`shrink-0 px-3 py-2 rounded-lg text-xs font-bold border ${
+                    avail
+                      ? 'bg-[#10B981]/15 text-[#10B981] border-[#10B981]/30'
+                      : 'bg-red-950/60 text-red-300 border-red-400/30'
                   }`}
                 >
                   {avail ? 'Disponible' : 'Agotado'}
@@ -1016,35 +1044,36 @@ export default function PosPage() {
         </div>
       )}
 
+      {/* SOLO ADMIN: Informe */}
       {view === 'report' && isAdmin && (
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
           <div className="grid grid-cols-2 gap-2.5">
-            <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <p className="text-[11px] text-slate-500">Ventas cobradas</p>
-              <p className="text-lg font-bold text-[#0C5894] mt-1">{formatPriceCOP(totalSales)}</p>
+            <div className="bg-[#151412] rounded-xl border border-white/10 p-4">
+              <p className="text-[11px] text-[#B8B0A4]">Ventas cobradas</p>
+              <p className="text-lg font-display font-bold text-[#D89A52] mt-1">{formatPriceCOP(totalSales)}</p>
             </div>
-            <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <p className="text-[11px] text-slate-500">Total pedidos</p>
-              <p className="text-lg font-bold text-slate-900 mt-1">{orders.length}</p>
+            <div className="bg-[#151412] rounded-xl border border-white/10 p-4">
+              <p className="text-[11px] text-[#B8B0A4]">Total pedidos</p>
+              <p className="text-lg font-display font-bold text-[#F6F2EA] mt-1">{orders.length}</p>
             </div>
-            <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <p className="text-[11px] text-slate-500">Gastos registrados</p>
-              <p className="text-lg font-bold text-red-600 mt-1">{formatPriceCOP(totalExpenses)}</p>
+            <div className="bg-[#151412] rounded-xl border border-white/10 p-4">
+              <p className="text-[11px] text-[#B8B0A4]">Gastos registrados</p>
+              <p className="text-lg font-display font-bold text-red-400 mt-1">{formatPriceCOP(totalExpenses)}</p>
             </div>
-            <div className="bg-white rounded-xl border border-slate-200 p-4">
-              <p className="text-[11px] text-slate-500">Balance neto</p>
-              <p className="text-lg font-bold text-emerald-700 mt-1">{formatPriceCOP(totalSales - totalExpenses)}</p>
+            <div className="bg-[#151412] rounded-xl border border-white/10 p-4">
+              <p className="text-[11px] text-[#B8B0A4]">Balance neto</p>
+              <p className="text-lg font-display font-bold text-[#10B981] mt-1">{formatPriceCOP(totalSales - totalExpenses)}</p>
             </div>
           </div>
-          <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-2">
-            <h2 className="font-bold text-sm text-[#0C5894]">Platos más vendidos</h2>
+          <div className="bg-[#151412] rounded-xl border border-white/10 p-4 space-y-2">
+            <h2 className="font-display font-semibold text-sm text-[#D89A52]">Platos más vendidos</h2>
             {topDishes.length === 0 ? (
-              <p className="text-xs text-slate-500">Aún no hay ventas registradas.</p>
+              <p className="text-xs text-[#B8B0A4]">Aún no hay ventas registradas.</p>
             ) : (
               topDishes.map(([name, qty]) => (
-                <div key={name} className="flex justify-between text-xs border-b border-slate-100 pb-1.5 last:border-0">
-                  <span className="font-medium text-slate-700">{name}</span>
-                  <span className="font-bold text-[#0C5894]">{qty} uds</span>
+                <div key={name} className="flex justify-between text-xs border-b border-white/10 pb-1.5 last:border-0">
+                  <span className="font-medium text-[#F6F2EA]">{name}</span>
+                  <span className="font-bold text-[#D89A52]">{qty} uds</span>
                 </div>
               ))
             )}
@@ -1052,22 +1081,23 @@ export default function PosPage() {
         </div>
       )}
 
+      {/* SOLO ADMIN: Gastos */}
       {view === 'expenses' && isAdmin && (
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
-          <form onSubmit={addExpense} className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-            <h2 className="font-bold text-sm text-[#0C5894]">Registrar gasto de caja</h2>
+          <form onSubmit={addExpense} className="bg-[#151412] rounded-xl border border-white/10 p-4 space-y-3">
+            <h2 className="font-display font-semibold text-sm text-[#D89A52]">Registrar gasto de caja</h2>
             <input
               type="text"
               value={expDesc}
               onChange={(e) => setExpDesc(e.target.value)}
               placeholder="Ej. Hielo, verduras, gas..."
-              className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-[#0C5894]"
+              className="w-full rounded-lg border border-white/15 bg-[#0B0A09] px-3 py-2.5 text-sm text-[#F6F2EA] placeholder-[#B8B0A4]/50 outline-none focus:border-[#D89A52]"
             />
             <div className="grid grid-cols-2 gap-2">
               <select
                 value={expCat}
                 onChange={(e) => setExpCat(e.target.value)}
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm bg-white outline-none focus:border-[#0C5894]"
+                className="rounded-lg border border-white/15 bg-[#0B0A09] px-3 py-2.5 text-sm text-[#F6F2EA] outline-none focus:border-[#D89A52]"
               >
                 <option>Insumos</option>
                 <option>Servicios</option>
@@ -1080,27 +1110,27 @@ export default function PosPage() {
                 value={expAmount}
                 onChange={(e) => setExpAmount(e.target.value)}
                 placeholder="Valor COP"
-                className="rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-[#0C5894]"
+                className="rounded-lg border border-white/15 bg-[#0B0A09] px-3 py-2.5 text-sm text-[#F6F2EA] placeholder-[#B8B0A4]/50 outline-none focus:border-[#D89A52]"
               />
             </div>
-            <button type="submit" className="w-full bg-[#0C5894] text-white font-bold text-sm py-2.5 rounded-lg">
+            <button type="submit" className="w-full bg-[#D89A52] hover:bg-[#C6863E] text-[#11100E] font-bold text-sm py-2.5 rounded-lg">
               Guardar gasto
             </button>
           </form>
 
           <div className="space-y-2">
             {expenses.length === 0 ? (
-              <p className="text-center text-xs text-slate-500 py-6">Sin gastos registrados.</p>
+              <p className="text-center text-xs text-[#B8B0A4] py-6">Sin gastos registrados.</p>
             ) : (
               expenses.map((ex) => (
-                <div key={ex.id} className="bg-white rounded-xl border border-slate-200 p-3 flex items-center justify-between gap-2">
+                <div key={ex.id} className="bg-[#151412] rounded-xl border border-white/10 p-3 flex items-center justify-between gap-2">
                   <div>
-                    <p className="font-bold text-sm text-slate-800">{ex.description}</p>
-                    <p className="text-[11px] text-slate-500">{ex.category} · {new Date(ex.createdAt).toLocaleTimeString('es-CO')}</p>
+                    <p className="font-bold text-sm text-[#F6F2EA]">{ex.description}</p>
+                    <p className="text-[11px] text-[#B8B0A4]">{ex.category} · {new Date(ex.createdAt).toLocaleTimeString('es-CO')}</p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="font-bold text-sm text-red-600">-{formatPriceCOP(ex.amount)}</span>
-                    <button type="button" onClick={() => deleteExpense(ex.id)} className="text-slate-400 hover:text-red-600 p-1">
+                    <span className="font-bold text-sm text-red-400">-{formatPriceCOP(ex.amount)}</span>
+                    <button type="button" onClick={() => deleteExpense(ex.id)} className="text-[#B8B0A4] hover:text-red-400 p-1">
                       <Trash2 size={16} />
                     </button>
                   </div>
@@ -1111,41 +1141,42 @@ export default function PosPage() {
         </div>
       )}
 
+      {/* SOLO ADMIN: Fin del día */}
       {view === 'closing' && isAdmin && (
         <div className="flex-1 overflow-y-auto p-3 space-y-3">
-          <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-            <h2 className="font-bold text-base text-[#0C5894]">Cierre de caja (Fin del día)</h2>
+          <div className="bg-[#151412] rounded-xl border border-white/10 p-4 space-y-3">
+            <h2 className="font-display font-semibold text-base text-[#D89A52]">Cierre de caja (Fin del día)</h2>
             <div className="space-y-1.5 text-sm">
               {Object.entries(salesByMethod).length === 0 ? (
-                <p className="text-xs text-slate-500">Sin cobros registrados hoy.</p>
+                <p className="text-xs text-[#B8B0A4]">Sin cobros registrados hoy.</p>
               ) : (
                 Object.entries(salesByMethod).map(([m, val]) => (
                   <div key={m} className="flex justify-between">
-                    <span className="text-slate-600">{m}</span>
-                    <span className="font-bold text-slate-900">{formatPriceCOP(val)}</span>
+                    <span className="text-[#B8B0A4]">{m}</span>
+                    <span className="font-bold text-[#F6F2EA]">{formatPriceCOP(val)}</span>
                   </div>
                 ))
               )}
             </div>
-            <div className="border-t border-slate-200 pt-3 space-y-1.5 text-sm">
+            <div className="border-t border-white/10 pt-3 space-y-1.5 text-sm">
               <div className="flex justify-between">
-                <span className="text-slate-600">Total ventas cobradas</span>
-                <span className="font-bold text-emerald-700">{formatPriceCOP(totalSales)}</span>
+                <span className="text-[#B8B0A4]">Total ventas cobradas</span>
+                <span className="font-bold text-[#10B981]">{formatPriceCOP(totalSales)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-600">Total gastos</span>
-                <span className="font-bold text-red-600">-{formatPriceCOP(totalExpenses)}</span>
+                <span className="text-[#B8B0A4]">Total gastos</span>
+                <span className="font-bold text-red-400">-{formatPriceCOP(totalExpenses)}</span>
               </div>
-              <div className="flex justify-between text-base font-bold pt-2 border-t border-slate-200">
-                <span className="text-slate-900">Neto en caja</span>
-                <span className="text-[#0C5894]">{formatPriceCOP(totalSales - totalExpenses)}</span>
+              <div className="flex justify-between text-base font-bold pt-2 border-t border-white/10">
+                <span className="text-[#F6F2EA]">Neto en caja</span>
+                <span className="text-[#D89A52]">{formatPriceCOP(totalSales - totalExpenses)}</span>
               </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* Left Slide-Over Drawer (filters properly by role & tab!) */}
+      {/* Menú lateral desplegable oscuro */}
       <AnimatePresence>
         {drawerOpen && (
           <>
@@ -1155,7 +1186,7 @@ export default function PosPage() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setDrawerOpen(false)}
-              className="fixed inset-0 z-40 bg-black/45"
+              className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm"
             />
             <motion.aside
               key="pos-drawer"
@@ -1163,14 +1194,14 @@ export default function PosPage() {
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ type: 'spring', damping: 30, stiffness: 320 }}
-              className="fixed left-0 top-0 bottom-0 z-50 w-[285px] max-w-[85vw] bg-white shadow-2xl flex flex-col"
+              className="fixed left-0 top-0 bottom-0 z-50 w-[285px] max-w-[85vw] bg-[#11100E] border-r border-white/10 shadow-2xl flex flex-col"
             >
-              <div className="p-4 flex items-center justify-between gap-2 border-b border-slate-100">
+              <div className="p-4 flex items-center justify-between gap-2 border-b border-white/10">
                 <div className="flex items-center gap-3 min-w-0">
-                  <img src="/logo.png?v=2" alt="" className="w-11 h-11 rounded-full object-cover border border-slate-200 shrink-0" />
+                  <img src="/logo.png?v=2" alt="" className="w-11 h-11 rounded-full object-cover ring-1 ring-[#D89A52]/40 shrink-0" />
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-slate-700 truncate">{auth.user?.name || auth.user?.email}</p>
-                    <p className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0C5894]">
+                    <p className="text-xs font-semibold text-[#F6F2EA] truncate">{auth.user?.name || auth.user?.email}</p>
+                    <p className="inline-flex items-center gap-1 text-[11px] font-bold text-[#D89A52]">
                       {isAdmin ? <><ShieldCheck size={12} /> ADMINISTRACIÓN</> : 'MESERO'}
                     </p>
                   </div>
@@ -1180,13 +1211,12 @@ export default function PosPage() {
                   onClick={handleLogout}
                   title="Cerrar sesión"
                   aria-label="Cerrar sesión"
-                  className="p-2 text-[#0C5894] hover:bg-slate-100 rounded-lg"
+                  className="p-2 text-[#D89A52] hover:bg-white/10 rounded-lg"
                 >
                   <LogOut size={20} />
                 </button>
               </div>
 
-              {/* Dual Pill Switcher: Admin sees both; Waiter sees ONLY Menús de Caja */}
               {isAdmin ? (
                 <div className="p-3 grid grid-cols-2 gap-2">
                   <button
@@ -1194,8 +1224,8 @@ export default function PosPage() {
                     onClick={() => setDrawerTab('caja')}
                     className={`py-2 px-2 rounded-xl border text-[11px] font-bold transition-colors ${
                       drawerTab === 'caja'
-                        ? 'border-[#0C5894] bg-[#0C5894]/10 text-[#0C5894]'
-                        : 'border-slate-200 text-slate-500'
+                        ? 'border-[#D89A52] bg-[#D89A52] text-[#11100E]'
+                        : 'border-white/15 bg-[#151412] text-[#B8B0A4]'
                     }`}
                   >
                     MENÚS DE CAJA
@@ -1205,8 +1235,8 @@ export default function PosPage() {
                     onClick={() => setDrawerTab('admin')}
                     className={`py-2 px-2 rounded-xl border text-[11px] font-bold transition-colors ${
                       drawerTab === 'admin'
-                        ? 'border-[#0C5894] bg-[#0C5894]/10 text-[#0C5894]'
-                        : 'border-slate-200 text-slate-500'
+                        ? 'border-[#D89A52] bg-[#D89A52] text-[#11100E]'
+                        : 'border-white/15 bg-[#151412] text-[#B8B0A4]'
                     }`}
                   >
                     ADMINISTRACIÓN
@@ -1214,7 +1244,7 @@ export default function PosPage() {
                 </div>
               ) : (
                 <div className="px-3 pt-3 pb-1">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#0C5894] px-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#D89A52] px-2">
                     Menús de caja · Pedidos
                   </p>
                 </div>
@@ -1229,25 +1259,27 @@ export default function PosPage() {
                       type="button"
                       onClick={() => { setView(id); setDrawerOpen(false) }}
                       className={`w-full flex items-center justify-between gap-3 px-3.5 py-3 rounded-xl text-left transition-colors ${
-                        active ? 'bg-[#0C5894]/12 text-[#0C5894] font-bold' : 'text-slate-700 hover:bg-slate-100'
+                        active
+                          ? 'bg-[#D89A52]/15 text-[#D89A52] font-bold border border-[#D89A52]/30'
+                          : 'text-[#F6F2EA] hover:bg-white/5 border border-transparent'
                       }`}
                     >
                       <span className="flex items-center gap-3">
-                        <Icon size={19} className={active ? 'text-[#0C5894]' : 'text-[#0C5894]/80'} />
+                        <Icon size={19} className="text-[#D89A52]" />
                         <span>{label}</span>
                       </span>
-                      {badge !== null && <span className="text-xs font-bold text-[#0C5894]">{badge}</span>}
+                      {badge !== null && <span className="text-xs font-bold text-[#D89A52]">{badge}</span>}
                     </button>
                   )
                 })}
-                <div className="border-t border-slate-100 mt-2 pt-2">
+                <div className="border-t border-white/10 mt-2 pt-2">
                   <a
                     href="/"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-slate-600 hover:bg-slate-100 text-sm"
+                    className="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-[#B8B0A4] hover:text-[#F6F2EA] hover:bg-white/5 text-sm"
                   >
-                    <ExternalLink size={18} className="text-[#0C5894]" />
+                    <ExternalLink size={18} className="text-[#D89A52]" />
                     <span>Ver web de clientes</span>
                   </a>
                 </div>
@@ -1257,7 +1289,7 @@ export default function PosPage() {
         )}
       </AnimatePresence>
 
-      {/* Order Summary Bottom Sheet */}
+      {/* Hoja inferior: Resumen de la orden */}
       <AnimatePresence>
         {summaryOpen && (
           <>
@@ -1267,7 +1299,7 @@ export default function PosPage() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setSummaryOpen(false)}
-              className="fixed inset-0 z-40 bg-black/50"
+              className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm"
             />
             <motion.div
               key="sum-sheet"
@@ -1275,37 +1307,37 @@ export default function PosPage() {
               animate={{ y: 0 }}
               exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-              className="fixed left-0 right-0 bottom-0 z-50 max-h-[90dvh] bg-white rounded-t-2xl shadow-2xl flex flex-col"
+              className="fixed left-0 right-0 bottom-0 z-50 max-h-[90dvh] bg-[#151412] border-t border-white/15 rounded-t-2xl shadow-2xl flex flex-col"
             >
-              <div className="px-4 py-3 bg-[#0C5894] text-white rounded-t-2xl flex items-center justify-between shrink-0">
+              <div className="px-4 py-3.5 bg-[#D89A52] text-[#11100E] rounded-t-2xl flex items-center justify-between shrink-0">
                 <h2 className="font-bold text-sm">Resumen de la orden ({cartCount})</h2>
                 <button type="button" onClick={() => setSummaryOpen(false)} className="p-1"><X size={20} /></button>
               </div>
               <div className="flex-1 overflow-y-auto p-4 space-y-4">
                 {cart.length === 0 ? (
-                  <p className="text-center text-sm text-slate-500 py-8">Toca un plato para agregarlo a la orden.</p>
+                  <p className="text-center text-sm text-[#B8B0A4] py-8">Toca un plato para agregarlo a la orden.</p>
                 ) : (
                   <>
                     <div className="space-y-2.5">
                       {cart.map((item) => (
-                        <div key={item.id} className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+                        <div key={item.id} className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/10">
                           <div className="min-w-0 flex-1">
-                            <p className="font-bold text-sm text-slate-800 truncate">{item.name}</p>
-                            <p className="text-xs text-[#0C5894] font-semibold">{formatPriceCOP(item.price * item.qty)}</p>
+                            <p className="font-bold text-sm text-[#F6F2EA] truncate">{item.name}</p>
+                            <p className="text-xs text-[#D89A52] font-semibold">{formatPriceCOP(item.price * item.qty)}</p>
                           </div>
                           <div className="flex items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => updateCartQty(item.id, item.qty - 1)}
-                              className="w-8 h-8 rounded-lg border border-slate-300 flex items-center justify-center text-[#0C5894]"
+                              className="w-8 h-8 rounded-lg border border-white/20 bg-[#0B0A09] flex items-center justify-center text-[#F6F2EA]"
                             >
                               <Minus size={14} />
                             </button>
-                            <span className="w-6 text-center text-sm font-bold">{item.qty}</span>
+                            <span className="w-6 text-center text-sm font-bold text-[#F6F2EA]">{item.qty}</span>
                             <button
                               type="button"
                               onClick={() => updateCartQty(item.id, item.qty + 1)}
-                              className="w-8 h-8 rounded-lg border border-slate-300 flex items-center justify-center text-[#0C5894]"
+                              className="w-8 h-8 rounded-lg border border-white/20 bg-[#0B0A09] flex items-center justify-center text-[#D89A52]"
                             >
                               <Plus size={14} />
                             </button>
@@ -1325,7 +1357,9 @@ export default function PosPage() {
                           type="button"
                           onClick={() => setOrderMode(id)}
                           className={`py-2 px-2 rounded-xl border text-xs font-bold flex flex-col items-center gap-1 ${
-                            orderMode === id ? 'bg-[#0C5894] text-white border-[#0C5894]' : 'border-slate-200 text-slate-600'
+                            orderMode === id
+                              ? 'bg-[#D89A52] text-[#11100E] border-[#D89A52]'
+                              : 'border-white/15 bg-[#0B0A09] text-[#B8B0A4]'
                           }`}
                         >
                           <Icon size={15} /> {id}
@@ -1335,11 +1369,11 @@ export default function PosPage() {
 
                     {orderMode === 'En mesa' && (
                       <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-slate-600 shrink-0">Mesa:</span>
+                        <span className="text-xs font-bold text-[#B8B0A4] shrink-0">Mesa:</span>
                         <select
                           value={tableNum}
                           onChange={(e) => setTableNum(e.target.value)}
-                          className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+                          className="flex-1 rounded-lg border border-white/15 bg-[#0B0A09] px-3 py-2 text-sm text-[#F6F2EA]"
                         >
                           {TABLES.map((t) => <option key={t} value={t}>Mesa {t}</option>)}
                         </select>
@@ -1351,7 +1385,7 @@ export default function PosPage() {
                         <select
                           value={zoneId}
                           onChange={(e) => setZoneId(e.target.value)}
-                          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+                          className="w-full rounded-lg border border-white/15 bg-[#0B0A09] px-3 py-2 text-sm text-[#F6F2EA]"
                         >
                           {zones.map((z) => (
                             <option key={z.id} value={z.id}>{z.name} ({formatPriceCOP(z.fee)})</option>
@@ -1362,7 +1396,7 @@ export default function PosPage() {
                           value={address}
                           onChange={(e) => setAddress(e.target.value)}
                           placeholder="Dirección exacta"
-                          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                          className="w-full rounded-lg border border-white/15 bg-[#0B0A09] px-3 py-2 text-sm text-[#F6F2EA] placeholder-[#B8B0A4]/50"
                         />
                       </div>
                     )}
@@ -1372,14 +1406,14 @@ export default function PosPage() {
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
                       placeholder="Nombre del cliente (opcional)"
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      className="w-full rounded-lg border border-white/15 bg-[#0B0A09] px-3 py-2 text-sm text-[#F6F2EA] placeholder-[#B8B0A4]/50"
                     />
 
                     <div className="grid grid-cols-2 gap-2">
                       <select
                         value={paymentMethod}
                         onChange={(e) => setPaymentMethod(e.target.value)}
-                        className="rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white"
+                        className="rounded-lg border border-white/15 bg-[#0B0A09] px-3 py-2 text-sm text-[#F6F2EA]"
                       >
                         {PAYMENT_METHODS.map((p) => <option key={p} value={p}>{p}</option>)}
                       </select>
@@ -1387,7 +1421,9 @@ export default function PosPage() {
                         type="button"
                         onClick={() => setPaidNow((v) => !v)}
                         className={`rounded-lg border px-3 py-2 text-xs font-bold ${
-                          paidNow ? 'bg-emerald-50 border-emerald-400 text-emerald-700' : 'bg-amber-50 border-amber-400 text-amber-800'
+                          paidNow
+                            ? 'bg-[#10B981]/15 border-[#10B981]/40 text-[#10B981]'
+                            : 'bg-[#D89A52]/15 border-[#D89A52]/40 text-[#D89A52]'
                         }`}
                       >
                         {paidNow ? 'Cobrado ahora' : 'Cuenta abierta'}
@@ -1399,19 +1435,19 @@ export default function PosPage() {
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
                       placeholder="Notas para cocina (opcional)"
-                      className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                      className="w-full rounded-lg border border-white/15 bg-[#0B0A09] px-3 py-2 text-sm text-[#F6F2EA] placeholder-[#B8B0A4]/50"
                     />
 
-                    <div className="border-t border-slate-200 pt-3 flex items-center justify-between text-base font-bold">
-                      <span>Total a pagar</span>
-                      <span className="text-[#0C5894]">{formatPriceCOP(cartTotal)} COP</span>
+                    <div className="border-t border-white/10 pt-3 flex items-center justify-between text-base font-bold">
+                      <span className="text-[#F6F2EA]">Total a pagar</span>
+                      <span className="text-[#D89A52]">{formatPriceCOP(cartTotal)} COP</span>
                     </div>
 
                     <div className="flex gap-2">
                       <button
                         type="button"
                         onClick={() => setCart([])}
-                        className="px-4 py-3 rounded-xl border border-slate-300 text-slate-600 font-bold text-sm"
+                        className="px-4 py-3 rounded-xl border border-white/20 text-[#B8B0A4] font-bold text-sm"
                       >
                         Vaciar
                       </button>
@@ -1419,7 +1455,7 @@ export default function PosPage() {
                         type="button"
                         disabled={submittingOrder}
                         onClick={submitPosOrder}
-                        className="flex-1 bg-[#0C5894] text-white font-bold text-sm py-3 rounded-xl disabled:opacity-60"
+                        className="flex-1 bg-[#D89A52] hover:bg-[#C6863E] text-[#11100E] font-bold text-sm py-3 rounded-xl disabled:opacity-60"
                       >
                         {submittingOrder ? 'Guardando…' : 'Registrar orden'}
                       </button>
@@ -1432,7 +1468,7 @@ export default function PosPage() {
         )}
       </AnimatePresence>
 
-      {/* Cuenta de la Mesa Modal (shows exact Total a pagar for waiters) */}
+      {/* Modal: Cuenta de la Mesa */}
       <AnimatePresence>
         {tableDetailNum && (
           <>
@@ -1442,28 +1478,28 @@ export default function PosPage() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setTableDetailNum(null)}
-              className="fixed inset-0 z-40 bg-black/50"
+              className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm"
             />
             <motion.div
               key="td-modal"
               initial={{ opacity: 0, scale: 0.94 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.94 }}
-              className="fixed left-4 right-4 top-1/2 -translate-y-1/2 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-[400px] max-h-[85dvh] z-50 bg-white rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+              className="fixed left-4 right-4 top-1/2 -translate-y-1/2 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-[400px] max-h-[85dvh] z-50 bg-[#151412] border border-white/15 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
             >
-              <div className="px-4 py-3 bg-[#0C5894] text-white flex items-center justify-between">
+              <div className="px-4 py-3 bg-[#D89A52] text-[#11100E] flex items-center justify-between">
                 <h2 className="font-bold text-sm">Cuenta · Mesa {tableDetailNum}</h2>
                 <button type="button" onClick={() => setTableDetailNum(null)}><X size={18} /></button>
               </div>
               <div className="p-4 overflow-y-auto space-y-3 text-xs">
                 {detailOrders.map((o) => (
-                  <div key={o.id} className="border-b border-slate-100 pb-2.5 space-y-1">
-                    <div className="flex justify-between font-bold text-slate-700">
+                  <div key={o.id} className="border-b border-white/10 pb-2.5 space-y-1">
+                    <div className="flex justify-between font-bold text-[#F6F2EA]">
                       <span>{o.id} ({o.paymentStatus === 'PAID' ? 'Pagado' : 'Por cobrar'})</span>
-                      <span>{formatPriceCOP(o.total)}</span>
+                      <span className="text-[#D89A52]">{formatPriceCOP(o.total)}</span>
                     </div>
                     {(o.items || []).map((it) => (
-                      <div key={it.id} className="flex justify-between text-slate-500">
+                      <div key={it.id} className="flex justify-between text-[#B8B0A4]">
                         <span>{it.qty}x {it.name}</span>
                         <span>{formatPriceCOP(it.lineTotal)}</span>
                       </div>
@@ -1471,26 +1507,26 @@ export default function PosPage() {
                   </div>
                 ))}
                 <div className="pt-1 flex justify-between text-base font-bold">
-                  <span>Total de la mesa</span>
-                  <span className="text-[#0C5894]">{formatPriceCOP(detailTotal)} COP</span>
+                  <span className="text-[#F6F2EA]">Total de la mesa</span>
+                  <span className="text-[#D89A52]">{formatPriceCOP(detailTotal)} COP</span>
                 </div>
                 {detailUnpaidTotal > 0 && (
-                  <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2">
-                    <p className="font-bold text-amber-900">
+                  <div className="bg-[#D89A52]/10 border border-[#D89A52]/30 rounded-xl p-3 space-y-2">
+                    <p className="font-bold text-[#D89A52]">
                       Por cobrar: {formatPriceCOP(detailUnpaidTotal)} COP
                     </p>
                     <div className="flex gap-2">
                       <select
                         value={tablePayMethod}
                         onChange={(e) => setTablePayMethod(e.target.value)}
-                        className="rounded-lg border border-amber-300 bg-white px-2.5 py-2 text-xs font-semibold"
+                        className="rounded-lg border border-white/20 bg-[#0B0A09] text-[#F6F2EA] px-2.5 py-2 text-xs font-semibold"
                       >
                         {PAYMENT_METHODS.map((p) => <option key={p} value={p}>{p}</option>)}
                       </select>
                       <button
                         type="button"
                         onClick={() => collectWholeTable(detailOrders, tablePayMethod)}
-                        className="flex-1 bg-emerald-600 text-white font-bold py-2 rounded-lg text-xs"
+                        className="flex-1 bg-[#10B981] hover:bg-[#0EA472] text-white font-bold py-2 rounded-lg text-xs"
                       >
                         Cobrar mesa
                       </button>
@@ -1505,7 +1541,7 @@ export default function PosPage() {
                     setTableDetailNum(null)
                     setView('quick')
                   }}
-                  className="w-full bg-[#0C5894] text-white font-bold py-2.5 rounded-xl text-xs"
+                  className="w-full bg-[#D89A52] hover:bg-[#C6863E] text-[#11100E] font-bold py-2.5 rounded-xl text-xs"
                 >
                   + Agregar más platos a Mesa {tableDetailNum}
                 </button>
@@ -1515,7 +1551,7 @@ export default function PosPage() {
         )}
       </AnimatePresence>
 
-      {/* Quick Table Picker Modal */}
+      {/* Selector rápido de mesa */}
       <AnimatePresence>
         {tablePickerOpen && (
           <>
@@ -1525,18 +1561,18 @@ export default function PosPage() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setTablePickerOpen(false)}
-              className="fixed inset-0 z-40 bg-black/50"
+              className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm"
             />
             <motion.div
               key="tp-modal"
               initial={{ opacity: 0, scale: 0.94 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.94 }}
-              className="fixed left-4 right-4 top-1/2 -translate-y-1/2 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-[340px] z-50 bg-white rounded-2xl p-4 shadow-2xl space-y-3"
+              className="fixed left-4 right-4 top-1/2 -translate-y-1/2 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 sm:w-[340px] z-50 bg-[#151412] border border-white/15 rounded-2xl p-4 shadow-2xl space-y-3"
             >
               <div className="flex items-center justify-between">
-                <h2 className="font-bold text-sm text-[#0C5894]">Seleccionar mesa</h2>
-                <button type="button" onClick={() => setTablePickerOpen(false)}><X size={18} /></button>
+                <h2 className="font-display font-semibold text-sm text-[#D89A52]">Seleccionar mesa</h2>
+                <button type="button" onClick={() => setTablePickerOpen(false)} className="text-[#B8B0A4]"><X size={18} /></button>
               </div>
               <div className="grid grid-cols-4 gap-2">
                 {TABLES.map((t) => (
@@ -1545,7 +1581,9 @@ export default function PosPage() {
                     type="button"
                     onClick={() => { setTableNum(t); setOrderMode('En mesa'); setTablePickerOpen(false) }}
                     className={`py-3 rounded-xl border text-sm font-bold ${
-                      tableNum === t ? 'bg-[#0C5894] text-white border-[#0C5894]' : 'border-slate-200 text-slate-700'
+                      tableNum === t
+                        ? 'bg-[#D89A52] text-[#11100E] border-[#D89A52]'
+                        : 'border-white/15 bg-[#0B0A09] text-[#F6F2EA]'
                     }`}
                   >
                     {t}
@@ -1557,7 +1595,7 @@ export default function PosPage() {
         )}
       </AnimatePresence>
 
-      {/* Toast Feedback */}
+      {/* Toast */}
       <AnimatePresence>
         {toast && (
           <motion.div
@@ -1565,8 +1603,8 @@ export default function PosPage() {
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className={`fixed top-16 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-full text-xs font-bold shadow-lg flex items-center gap-1.5 whitespace-nowrap ${
-              toast.tone === 'err' ? 'bg-red-600 text-white' : 'bg-emerald-600 text-white'
+            className={`fixed top-16 left-1/2 -translate-x-1/2 z-[60] px-4 py-2 rounded-full text-xs font-bold shadow-xl flex items-center gap-1.5 whitespace-nowrap ${
+              toast.tone === 'err' ? 'bg-red-700 text-white' : 'bg-[#10B981] text-white'
             }`}
           >
             <CheckCircle2 size={14} /> {toast.msg}

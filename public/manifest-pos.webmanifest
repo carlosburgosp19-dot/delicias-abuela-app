@@ -1,13 +1,13 @@
 {
-  "name": "Delicias POS · Empleados",
-  "short_name": "Abuela POS",
+  "name": "Delicias De la Abuela",
+  "short_name": "Delicias",
   "description": "App rápida para meseros y caja de Delicias De la Abuela Restaurante.",
   "start_url": "/pos",
   "scope": "/pos",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#F4F6F9",
-  "theme_color": "#0C5894",
+  "background_color": "#0B0A09",
+  "theme_color": "#0B0A09",
   "lang": "es-CO",
   "icons": [
     {

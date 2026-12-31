@@ -113,8 +113,8 @@ export default function AdminPage({ onMenuUpdated }) {
             Tu cuenta ({auth.email}) tiene rol de <strong>Mesero</strong>. Para tomar pedidos y ver el total a pagar usa la App POS.
           </p>
           <div className="flex flex-col gap-2">
-            <Link to="/pos" className="bg-[#0C5894] text-white font-body font-bold text-xs px-4 py-3 rounded-lg hover:bg-[#094677]">
-              Abrir App POS
+            <Link to="/pos" className="bg-[#D89A52] text-[#11100E] font-body font-bold text-xs px-4 py-3 rounded-lg hover:bg-[#C6863E]">
+              Abrir App Empleados
             </Link>
             <button type="button" onClick={handleLogout} className="btn-ghost text-xs py-2.5">
               Cambiar de cuenta
@@ -196,8 +196,8 @@ export default function AdminPage({ onMenuUpdated }) {
           <p className="text-xs text-stone mt-0.5">{auth.email}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link to="/pos" className="inline-flex items-center gap-1.5 bg-[#0C5894] text-white font-body font-bold text-xs px-4 py-2.5 rounded-lg hover:bg-[#094677] transition-colors">
-            <Smartphone size={14} /> Abrir App POS
+          <Link to="/pos" className="inline-flex items-center gap-1.5 bg-[#D89A52] text-[#11100E] font-body font-bold text-xs px-4 py-2.5 rounded-lg hover:bg-[#C6863E] transition-colors">
+            <Smartphone size={14} /> Abrir App Empleados
           </Link>
           <button type="button" onClick={handleLogout} className="btn-ghost text-xs py-2.5">
             <LogOut size={14} /> Cerrar sesión
