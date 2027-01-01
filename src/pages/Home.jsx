@@ -13,6 +13,8 @@ import { ChevronRight, MessageCircle, MapPin, Clock, Phone, Star, Truck } from '
 import { business } from '@/data/business'
 import { categories, menu as staticMenu } from '@/data/menu'
 import { zones } from '@/data/zones'
+import { faqs } from '@shared/faqs.js'
+import { headings } from '@shared/seo.js'
 import { formatRange } from '@/utils/format'
 import { formatPriceCOP } from '@/utils/whatsapp'
 import { trackEvent } from '@/utils/analytics'
@@ -39,7 +41,6 @@ const directionsUrl = !isGenericMaps && !hasEmbedMaps
   ? rawMaps
   : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${businessName}, ${addressText}`)}`
 
-const paymentMethods = business.paymentMethods
 const testimonials = Array.isArray(business.testimonials) ? business.testimonials : []
 
 const FALLBACK_BANNER = '/images/sections/mesa-compartir.jpg'
@@ -70,33 +71,6 @@ const benefitCards = [
   {
     title: 'Domicilio por zonas en Lorica',
     text: 'El costo según tu barrio y código postal se suma antes de pagar.',
-  },
-]
-
-const faqs = [
-  {
-    q: '¿Cuáles son sus horarios de atención?',
-    a: `Lunes a viernes: ${weekdaysText}. Sábados y domingos: ${weekendText}.`,
-  },
-  {
-    q: '¿Cómo hago un pedido a domicilio o pago en línea?',
-    a: 'Agrega tus platos al carrito, elige tu zona de entrega en Lorica y paga en línea con Wompi (Tarjeta, PSE, Nequi) o envía el pedido listo por WhatsApp.',
-  },
-  {
-    q: '¿Cuánto cuesta el domicilio según mi barrio?',
-    a: zones.map((z) => `${z.name} (${z.postalCode}): ${formatPriceCOP(z.fee)}`).join(' · ') + '.',
-  },
-  {
-    q: '¿Cómo funciona la carta con código QR en las mesas?',
-    a: 'Escanea el QR de tu mesa, abre la carta digital y envía tu pedido sin esperar al mesero.',
-  },
-  {
-    q: '¿Qué métodos de pago aceptan?',
-    a: `Aceptamos ${paymentMethods.join(', ')} y pagos en línea con Wompi (Tarjeta, PSE, Nequi).`,
-  },
-  {
-    q: '¿Puedo reservar mesa con el asistente de IA?',
-    a: 'Sí. Abre el botón "Asistente IA" abajo a la derecha e indica fecha, hora, personas y tu nombre para confirmar tu mesa.',
   },
 ]
 
@@ -251,7 +225,7 @@ export default function Home({ menuItems = staticMenu }) {
             <div>
               <p className="text-[#D89A52] text-[10px] font-body font-bold uppercase tracking-[0.2em] mb-1">Lo más pedido</p>
               <h2 className="font-display font-medium text-[#F6F2EA] text-[28px] md:text-[34px] tracking-tight">
-                Destacados
+                {headings.featured}
               </h2>
             </div>
             <button
@@ -394,7 +368,7 @@ export default function Home({ menuItems = staticMenu }) {
         <div className="max-w-6xl mx-auto grid md:grid-cols-2 gap-8 md:gap-12 items-center">
           <motion.div {...inView} variants={stagger} className="flex flex-col gap-4 order-2 md:order-1">
             <motion.h2 variants={fadeUp} className="font-display font-medium text-[#F6F2EA] text-[28px] md:text-[38px] leading-tight tracking-tight">
-              Tus favoritos, en línea o por WhatsApp
+              {headings.delivery}
             </motion.h2>
             <motion.p variants={fadeUp} className="text-[#B8B0A4] text-sm md:text-base leading-relaxed max-w-md">
               Calculamos el envío según tu barrio en Lorica y puedes pagar al instante con Wompi (Tarjeta, PSE o Nequi) o confirmar por WhatsApp.
@@ -447,7 +421,7 @@ export default function Home({ menuItems = staticMenu }) {
           <motion.div {...inView} variants={fadeUp} className="flex flex-wrap items-end justify-between gap-4 mb-6">
             <div>
               <h2 className="font-display font-medium text-[#F6F2EA] text-[28px] md:text-[36px] tracking-tight">
-                Nuestra carta
+                {headings.menu}
               </h2>
               <p className="text-[#B8B0A4] text-xs uppercase tracking-wider mt-1">
                 Precios en COP · Pago en línea Wompi o WhatsApp
@@ -509,7 +483,7 @@ export default function Home({ menuItems = staticMenu }) {
             <div>
               <p className="text-[#D89A52] text-[10px] font-body font-bold uppercase tracking-[0.2em] mb-1">Envío por zonas</p>
               <h2 className="font-display font-medium text-[#F6F2EA] text-[26px] md:text-[32px] tracking-tight">
-                Tarifas de domicilio en Lorica
+                {headings.zones}
               </h2>
             </div>
             <span className="inline-flex items-center gap-1.5 text-xs text-[#B8B0A4]">
@@ -539,7 +513,7 @@ export default function Home({ menuItems = staticMenu }) {
         <div className="max-w-6xl mx-auto">
           <motion.div {...inView} variants={stagger} className="max-w-2xl mb-10">
             <motion.h2 variants={fadeUp} className="font-display font-medium text-[#11100E] text-[28px] md:text-[38px] leading-tight tracking-tight mb-3">
-              Para compartir en mesa o celebrar
+              {headings.share}
             </motion.h2>
             <motion.p variants={fadeUp} className="text-[#11100E]/85 text-sm md:text-base leading-relaxed mb-6">
               Platos generosos y picadas ideales para disfrutar en grupo en nuestro restaurante de Lorica.
@@ -663,7 +637,7 @@ export default function Home({ menuItems = staticMenu }) {
       <section className="py-14 md:py-20 px-4 md:px-8 bg-[#0B0A09]">
         <motion.div {...inView} variants={stagger} className="max-w-3xl mx-auto">
           <motion.h2 variants={fadeUp} className="font-display font-medium text-[#F6F2EA] text-[28px] md:text-[36px] tracking-tight mb-8">
-            Preguntas frecuentes
+            {headings.faqs}
           </motion.h2>
           <div className="divide-y divide-white/10 border-t border-b border-white/10">
             {faqs.map((faq, i) => {

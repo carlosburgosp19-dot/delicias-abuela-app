@@ -3,6 +3,10 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
+# Variables públicas que Vite incluye en la web al compilar
+ARG VITE_SITE_URL
+ARG VITE_GA_MEASUREMENT_ID
+ARG VITE_GOOGLE_SITE_VERIFICATION
 RUN npm run build
 
 FROM node:22-alpine AS runner

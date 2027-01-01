@@ -12,6 +12,7 @@ import Home from './pages/Home'
 import CartBottomSheet from './components/cart/CartBottomSheet'
 import CookieBanner from './components/legal/CookieBanner'
 import ChatWidget from './components/chat/ChatWidget'
+import Seo from './components/seo/Seo'
 
 const QrPage = lazy(() => import('./pages/QrPage'))
 const LegalPage = lazy(() => import('./pages/LegalPage'))
@@ -183,6 +184,7 @@ export default function App() {
       <MotionConfig reducedMotion="user">
         <CookieConsentProvider>
           <CartProvider menuItems={menuItems}>
+            <Seo />
             <ScrollToTop />
             <AppShell menuItems={menuItems} paymentCaps={paymentCaps} refreshMenu={refreshMenu} />
           </CartProvider>

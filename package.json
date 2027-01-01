@@ -10,7 +10,7 @@
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node --test server/tests/agent-and-security.test.js"
+    "test": "node --test server/tests/agent-and-security.test.js server/tests/seo.test.js"
   },
   "dependencies": {
     "cookie-parser": "^1.4.7",

@@ -13,6 +13,7 @@ import analyticsRouter from './routes/analytics.js'
 import adminRouter from './routes/admin.js'
 import chatRouter from './routes/chat.js'
 import whatsappRouter from './routes/whatsapp.js'
+import { isPrivatePath } from '../shared/seo.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const distDir = path.resolve(__dirname, '../dist')
@@ -26,11 +27,11 @@ export function createApp() {
       contentSecurityPolicy: {
         directives: {
           defaultSrc: ["'self'"],
-          scriptSrc: ["'self'", "'unsafe-inline'", 'https://www.googletagmanager.com', 'https://checkout.wompi.co'],
+          scriptSrc: ["'self'", "'unsafe-inline'", 'https://*.googletagmanager.com', 'https://checkout.wompi.co'],
           styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
           fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
           imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
-          connectSrc: ["'self'", 'https://www.google-analytics.com', 'https://checkout.wompi.co', 'https://sandbox.wompi.co', 'https://production.wompi.co'],
+          connectSrc: ["'self'", 'https://*.google-analytics.com', 'https://*.analytics.google.com', 'https://*.googletagmanager.com', 'https://checkout.wompi.co', 'https://sandbox.wompi.co', 'https://production.wompi.co'],
           frameSrc: ["'self'", 'https://www.google.com', 'https://checkout.wompi.co'],
           manifestSrc: ["'self'"],
           workerSrc: ["'self'"],
@@ -102,10 +103,15 @@ export function createApp() {
 
   // Serve built frontend in production (Render / Railway / VPS)
   if (fs.existsSync(distDir)) {
+    app.use((req, res, next) => {
+      if (isPrivatePath(req.path)) res.setHeader('X-Robots-Tag', 'noindex, nofollow')
+      next()
+    })
     app.use(
       express.static(distDir, {
+        extensions: ['html'],
         setHeaders: (res, filePath) => {
-          if (filePath.endsWith('sw.js') || filePath.endsWith('manifest.webmanifest') || filePath.endsWith('index.html')) {
+          if (filePath.endsWith('sw.js') || filePath.endsWith('manifest.webmanifest') || filePath.endsWith('.html')) {
             res.setHeader('Cache-Control', 'no-cache')
           }
         },

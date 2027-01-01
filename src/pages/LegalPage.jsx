@@ -62,7 +62,7 @@ const CONTENT = {
       },
       {
         heading: '3. Tipos de cookies que usamos',
-        body: '• Técnicas / esenciales (siempre activas): carrito de compras, sesión de chat local y tu elección de consentimiento.\n• Analítica opcional (requiere consentimiento): conteo anónimo de visitas y embudo de conversión (inicio → carta → carrito → pedido).',
+        body: '• Técnicas / esenciales (siempre activas): carrito de compras, sesión de chat local y tu elección de consentimiento.\n• Analítica opcional (requiere consentimiento): conteo anónimo de visitas y embudo de conversión (inicio → carta → carrito → pedido). Si está activado, también Google Analytics 4, un servicio de Google que recibe datos de tu visita. No se usa en el panel interno ni en la página de tu pedido.',
       },
     ],
   },

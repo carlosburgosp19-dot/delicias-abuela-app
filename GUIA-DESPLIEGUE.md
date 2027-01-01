@@ -54,4 +54,4 @@ Una vez publicada en una URL con **HTTPS**, los clientes pueden instalar **Delic
 2. **Meta WhatsApp Cloud API:** configura `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET`. URL de webhook: `https://tu-dominio.com/api/whatsapp/webhook` (suscribir campo `messages`).
 3. **OpenRouter (IA):** agrega `OPENROUTER_API_KEY`.
 4. **Cal.com (reservas):** agrega `CALCOM_API_KEY` y `CALCOM_EVENT_TYPE_ID`.
-5. **Google Business & Search Console:** verifica la ficha en `google.com/business`, envía `https://tu-dominio.com/sitemap.xml` y comprueba `site:tu-dominio.com`.
+5. **Google (Analytics, Business y Search Console):** sigue [GUIA-GOOGLE.md](./GUIA-GOOGLE.md).

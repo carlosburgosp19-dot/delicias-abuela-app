@@ -1,11 +1,6 @@
-export function formatPriceCOP(amount) {
-  return new Intl.NumberFormat('es-CO', {
-    style: 'currency',
-    currency: 'COP',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(amount)
-}
+import { formatPriceCOP } from '../../shared/format.js'
+
+export { formatPriceCOP }
 
 export function buildWhatsAppMessage({ order }) {
   const { business, customer, items, subtotal, delivery, total, payment, notes, orderId } = order

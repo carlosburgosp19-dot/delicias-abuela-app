@@ -1,5 +1,7 @@
 // Analítica real bloqueada hasta consentimiento explícito de cookies (Video 2 WEB-ANA & Video 3)
 
+import { isPrivatePath } from '@shared/seo.js'
+
 const CONSENT_KEY = 'abuela_cookie_consent_v1'
 
 export function hasAnalyticsConsent() {
@@ -33,19 +35,37 @@ function detectSource() {
   return 'Directo'
 }
 
-export function loadOptionalGaScript() {
-  if (!hasAnalyticsConsent()) return
-  const measurementId = import.meta.env.VITE_GA_MEASUREMENT_ID
-  if (!measurementId || document.getElementById('ga4-script')) return
-  const script = document.createElement('script')
-  script.id = 'ga4-script'
-  script.async = true
-  script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(measurementId)}`
-  document.head.appendChild(script)
-  window.dataLayer = window.dataLayer || []
-  window.gtag = function gtag() { window.dataLayer.push(arguments) }
-  window.gtag('js', new Date())
-  window.gtag('config', measurementId, { anonymize_ip: true })
+const GA_ID = (import.meta.env.VITE_GA_MEASUREMENT_ID || '').trim()
+let lastTrackedPath = null
+
+/**
+ * Google Analytics 4: se carga solo con consentimiento y nunca en páginas internas
+ * (/admin, /pos y /pedido, cuya URL lleva el token privado del cliente).
+ */
+export function syncGoogleAnalytics(pathname = window.location.pathname) {
+  if (!GA_ID) return
+  const allowed = hasAnalyticsConsent() && !isPrivatePath(pathname)
+  window[`ga-disable-${GA_ID}`] = !allowed
+  if (!allowed) {
+    lastTrackedPath = null
+    return
+  }
+
+  if (!document.getElementById('ga4-script')) {
+    window.dataLayer = window.dataLayer || []
+    window.gtag = function gtag() { window.dataLayer.push(arguments) }
+    window.gtag('js', new Date())
+    window.gtag('config', GA_ID, { send_page_view: false })
+    const script = document.createElement('script')
+    script.id = 'ga4-script'
+    script.async = true
+    script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(GA_ID)}`
+    document.head.appendChild(script)
+  }
+
+  if (lastTrackedPath === pathname) return
+  lastTrackedPath = pathname
+  window.gtag('event', 'page_view', { page_title: document.title, page_location: window.location.href })
 }
 
 export function trackEvent(event, meta = {}) {
@@ -69,8 +89,10 @@ export function trackEvent(event, meta = {}) {
         keepalive: true,
       }).catch(() => {})
     }
-    if (typeof window !== 'undefined' && typeof window.gtag === 'function') {
-      window.gtag('event', event, meta)
+    // page_view lo envía syncGoogleAnalytics; repetirlo aquí contaría cada visita dos veces
+    if (event !== 'page_view' && typeof window !== 'undefined' && typeof window.gtag === 'function') {
+      const { total, ...params } = meta
+      window.gtag('event', event, total === undefined ? params : { ...params, value: total, currency: 'COP' })
     }
   } catch {
     // fail silently

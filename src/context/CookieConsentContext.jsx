@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react'
-import { loadOptionalGaScript, trackEvent } from '@/utils/analytics'
+import { syncGoogleAnalytics, trackEvent } from '@/utils/analytics'
 
 const STORAGE_KEY = 'abuela_cookie_consent_v1'
 const CookieConsentContext = createContext(null)
@@ -24,9 +24,7 @@ export function CookieConsentProvider({ children }) {
   const [settingsOpen, setSettingsOpen] = useState(false)
 
   useEffect(() => {
-    if (consent.decided && consent.analytics) {
-      loadOptionalGaScript()
-    }
+    syncGoogleAnalytics()
   }, [consent])
 
   const saveConsent = useCallback((analyticsEnabled) => {
@@ -35,7 +33,6 @@ export function CookieConsentProvider({ children }) {
     setConsent(next)
     setSettingsOpen(false)
     if (next.analytics) {
-      loadOptionalGaScript()
       trackEvent('page_view', { trigger: 'consent_accepted' })
     }
   }, [])

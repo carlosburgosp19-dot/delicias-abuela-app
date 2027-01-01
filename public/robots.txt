@@ -1,12 +1,8 @@
+# Ningún buscador está bloqueado. Solo se excluye la API (salvo la carta).
+# /admin, /pos y /pedido se pueden rastrear para que Google lea su etiqueta "noindex".
 User-agent: *
 Allow: /
-Allow: /qr
-Allow: /aviso-legal
-Allow: /privacidad
-Allow: /cookies
-
-Disallow: /admin
+Allow: /api/menu
 Disallow: /api/
-Disallow: /pedido/
 
-Sitemap: https://deliciasdelaabuela.co/sitemap.xml
+Sitemap: https://delicias-de-la-abuela.pages.dev/sitemap.xml

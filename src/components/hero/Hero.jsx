@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Phone, ChevronRight, ChevronDown } from 'lucide-react'
 import { business } from '@/data/business'
+import { hero } from '@shared/seo.js'
 import { formatRange } from '@/utils/format'
 import { motion, useScroll, useTransform } from 'framer-motion'
 
@@ -14,8 +15,6 @@ const item = {
   hidden: { opacity: 0, y: 24 },
   show: { opacity: 1, y: 0, transition: { duration: 0.7, ease: [0.22, 1, 0.36, 1] } },
 }
-
-const titleLines = ['Sabor de la abuela,', 'tradición en tu mesa.']
 
 export default function Hero() {
   const location = useLocation()
@@ -42,6 +41,8 @@ export default function Hero() {
           className="w-full h-full bg-[url('/images/sections/hero-comida.jpg')] bg-cover bg-center"
         />
       </motion.div>
+      {/* Velo para que el texto se lea sobre las zonas claras de la foto */}
+      <div className="absolute inset-0 -z-10 bg-[#0B0A09]/50" />
       <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#0B0A09]/75 via-[#0B0A09]/25 to-transparent" />
       <div className="absolute inset-0 -z-10 bg-gradient-to-b from-transparent via-[#0B0A09]/40 to-[#0B0A09]" />
 
@@ -62,8 +63,8 @@ export default function Hero() {
           </span>
         </motion.div>
 
-        <h1 className="mb-8 font-display font-semibold text-[#F6F2EA] text-[34px] lg:text-[48px] leading-tight tracking-tight">
-          {titleLines.map((line) => (
+        <h1 className="mb-4 font-display font-semibold text-[#F6F2EA] text-[34px] lg:text-[48px] leading-tight tracking-tight">
+          {hero.title.map((line) => (
             <span key={line} className="block overflow-hidden">
               <motion.span
                 className="block"
@@ -77,6 +78,10 @@ export default function Hero() {
             </span>
           ))}
         </h1>
+
+        <motion.p variants={item} className="mb-8 text-[#F6F2EA]/85 font-body text-sm lg:text-base leading-relaxed">
+          {hero.intro}
+        </motion.p>
 
         <motion.div variants={item} className="flex flex-col sm:flex-row gap-3 mb-10">
           <motion.a
