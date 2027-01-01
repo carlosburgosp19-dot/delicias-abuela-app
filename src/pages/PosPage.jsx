@@ -1,10 +1,10 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   Menu, X, Timer, CloudCheck, RefreshCw, LogOut, Store, ClipboardList,
   ShoppingBag, PackageCheck, BarChart3, Wallet, CalendarDays, Flag,
   Search, Plus, Minus, Trash2, ArrowUp, Utensils, Bike, ExternalLink,
-  CheckCircle2, Lock, Loader2, Users, UserPlus, ShieldCheck,
+  CheckCircle2, Lock, Loader2, Users, UserPlus, ShieldCheck, WifiOff, CloudUpload,
 } from 'lucide-react'
 import { categories, menu as staticMenu } from '@/data/menu'
 import { zones } from '@/data/zones'
@@ -14,6 +14,35 @@ import { formatPriceCOP } from '@/utils/whatsapp'
 const THEME_DARK = '#0B0A09'
 const PAYMENT_METHODS = ['Efectivo', 'Nequi', 'Daviplata', 'Transferencia']
 const TABLES = Array.from({ length: 12 }, (_, i) => String(i + 1))
+
+const POS_SESSION_KEY = 'abuela_pos_session_v1'
+const POS_CACHE_KEY = 'abuela_pos_cache_v1'
+const POS_QUEUE_KEY = 'abuela_pos_offline_queue_v1'
+
+function readLocalJson(key, fallback = null) {
+  try {
+    const raw = window.localStorage.getItem(key)
+    return raw ? JSON.parse(raw) : fallback
+  } catch {
+    return fallback
+  }
+}
+
+function writeLocalJson(key, value) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value))
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function removeLocalKey(key) {
+  try {
+    window.localStorage.removeItem(key)
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 const STATUS_LABEL = {
   PENDING: 'Pendiente',
@@ -46,7 +75,13 @@ export default function PosPage() {
   const [staffUsers, setStaffUsers] = useState([])
   const [syncing, setSyncing] = useState(false)
   const [lastSynced, setLastSynced] = useState(null)
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true))
+  const [offlineQueue, setOfflineQueue] = useState(() => {
+    const saved = readLocalJson(POS_QUEUE_KEY, [])
+    return Array.isArray(saved) ? saved : []
+  })
   const [toast, setToast] = useState(null)
+  const syncingQueueRef = useRef(false)
 
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [drawerTab, setDrawerTab] = useState('caja')
@@ -105,59 +140,199 @@ export default function PosPage() {
   }, [])
 
   const loadDataForRole = useCallback(async (role) => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setIsOnline(false)
+      const cached = readLocalJson(POS_CACHE_KEY)
+      if (cached) {
+        if (Array.isArray(cached.menuItems) && cached.menuItems.length) setMenuItems(cached.menuItems)
+        if (Array.isArray(cached.orders)) setOrders(cached.orders)
+        if (Array.isArray(cached.bookings)) setBookings(cached.bookings)
+      }
+      return
+    }
     setSyncing(true)
     const endpoint = role === 'admin' ? '/api/admin/overview' : '/api/pos/overview'
     try {
       const resp = await fetch(endpoint, { credentials: 'include' })
       if (resp.status === 401) {
+        removeLocalKey(POS_SESSION_KEY)
+        removeLocalKey(POS_CACHE_KEY)
         setAuth({ checked: true, authenticated: false, user: null })
         return
       }
       if (!resp.ok) return
       const json = await resp.json()
+      setIsOnline(true)
       if (Array.isArray(json.menu)) setMenuItems(json.menu)
       if (Array.isArray(json.orders)) setOrders(json.orders)
       if (Array.isArray(json.bookings)) setBookings(json.bookings)
+      writeLocalJson(POS_CACHE_KEY, {
+        menuItems: Array.isArray(json.menu) ? json.menu : staticMenu,
+        orders: Array.isArray(json.orders) ? json.orders : [],
+        bookings: Array.isArray(json.bookings) ? json.bookings : [],
+        savedAt: Date.now(),
+      })
       if (role === 'admin') {
         if (Array.isArray(json.expenses)) setExpenses(json.expenses)
         if (Array.isArray(json.users)) setStaffUsers(json.users)
       }
       setLastSynced(new Date())
     } catch {
-      showToast('Sin conexión al servidor', 'err')
+      setIsOnline(false)
+      const cached = readLocalJson(POS_CACHE_KEY)
+      if (cached) {
+        if (Array.isArray(cached.menuItems) && cached.menuItems.length) setMenuItems(cached.menuItems)
+        if (Array.isArray(cached.orders)) setOrders(cached.orders)
+        if (Array.isArray(cached.bookings)) setBookings(cached.bookings)
+      }
+      showToast('Modo sin conexión activo', 'err')
     } finally {
       setSyncing(false)
     }
   }, [showToast])
 
-  const refreshData = useCallback(() => {
-    if (userRole) return loadDataForRole(userRole)
-    return undefined
-  }, [userRole, loadDataForRole])
+  const syncOfflineQueue = useCallback(async (roleOverride) => {
+    if (syncingQueueRef.current) return 0
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return 0
+    const currentQueue = readLocalJson(POS_QUEUE_KEY, [])
+    if (!Array.isArray(currentQueue) || currentQueue.length === 0) return 0
+
+    syncingQueueRef.current = true
+    setSyncing(true)
+    let syncedCount = 0
+    const remaining = []
+
+    for (let i = 0; i < currentQueue.length; i += 1) {
+      const entry = currentQueue[i]
+      try {
+        const resp = await fetch('/api/admin/pos-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify(entry.payload),
+        })
+        if (resp.ok) {
+          syncedCount += 1
+        } else if (resp.status === 401) {
+          remaining.push(...currentQueue.slice(i))
+          showToast('Inicia sesión para sincronizar órdenes pendientes', 'err')
+          break
+        } else {
+          remaining.push(entry)
+        }
+      } catch {
+        setIsOnline(false)
+        remaining.push(...currentQueue.slice(i))
+        break
+      }
+    }
+
+    writeLocalJson(POS_QUEUE_KEY, remaining)
+    setOfflineQueue(remaining)
+    syncingQueueRef.current = false
+    setSyncing(false)
+
+    if (syncedCount > 0) {
+      setIsOnline(true)
+      showToast(`${syncedCount} ${syncedCount === 1 ? 'orden sincronizada' : 'órdenes sincronizadas'} con el servidor`)
+      const targetRole = roleOverride || userRole
+      if (targetRole) await loadDataForRole(targetRole)
+    }
+    return syncedCount
+  }, [loadDataForRole, showToast, userRole])
+
+  const refreshData = useCallback(async () => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setIsOnline(false)
+      showToast('Sin conexión · Los pedidos se guardan en el celular', 'err')
+      return
+    }
+    await syncOfflineQueue()
+    if (userRole) await loadDataForRole(userRole)
+  }, [userRole, loadDataForRole, syncOfflineQueue, showToast])
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true)
+      showToast('Conexión recuperada · Sincronizando…')
+      if (auth.authenticated && userRole) {
+        syncOfflineQueue(userRole).then((count) => {
+          if (!count) loadDataForRole(userRole)
+        })
+      }
+    }
+    const handleOffline = () => {
+      setIsOnline(false)
+      showToast('Sin conexión · Puedes seguir tomando pedidos', 'err')
+    }
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+    return () => {
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+    }
+  }, [auth.authenticated, userRole, syncOfflineQueue, loadDataForRole, showToast])
 
   useEffect(() => {
     let active = true
+    const restoreOfflineSession = () => {
+      const savedSession = readLocalJson(POS_SESSION_KEY)
+      const savedCache = readLocalJson(POS_CACHE_KEY)
+      if (savedCache) {
+        if (Array.isArray(savedCache.menuItems) && savedCache.menuItems.length) setMenuItems(savedCache.menuItems)
+        if (Array.isArray(savedCache.orders)) setOrders(savedCache.orders)
+        if (Array.isArray(savedCache.bookings)) setBookings(savedCache.bookings)
+      }
+      if (savedSession && savedSession.role) {
+        setAuth({ checked: true, authenticated: true, user: savedSession })
+      } else {
+        setAuth({ checked: true, authenticated: false, user: null })
+      }
+    }
+
     async function initAuth() {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setIsOnline(false)
+        if (active) restoreOfflineSession()
+        return
+      }
       try {
         const r = await fetch('/api/auth/me', { credentials: 'include' })
         const json = await r.json()
         if (!active) return
+        setIsOnline(true)
         if (json.authenticated && json.user) {
-          setAuth({ checked: true, authenticated: true, user: json.user })
-          await loadDataForRole(json.user.role)
+          const minimalUser = {
+            id: json.user.id,
+            name: json.user.name,
+            email: json.user.email,
+            role: json.user.role,
+          }
+          writeLocalJson(POS_SESSION_KEY, minimalUser)
+          setAuth({ checked: true, authenticated: true, user: minimalUser })
+          const synced = await syncOfflineQueue(minimalUser.role)
+          if (!synced) await loadDataForRole(minimalUser.role)
         } else {
+          removeLocalKey(POS_SESSION_KEY)
+          removeLocalKey(POS_CACHE_KEY)
           setAuth({ checked: true, authenticated: false, user: null })
         }
       } catch {
-        if (active) setAuth({ checked: true, authenticated: false, user: null })
+        if (!active) return
+        setIsOnline(false)
+        restoreOfflineSession()
       }
     }
     initAuth()
     return () => { active = false }
-  }, [loadDataForRole])
+  }, [loadDataForRole, syncOfflineQueue])
 
   const handleLogin = async (e) => {
     e.preventDefault()
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setLoginError('Necesitas conexión a internet solo la primera vez para iniciar sesión.')
+      return
+    }
     setLoggingIn(true)
     setLoginError('')
     try {
@@ -172,11 +347,20 @@ export default function PosPage() {
         setLoginError(json?.error || 'Credenciales inválidas.')
       } else {
         setPassword('')
-        const nextUser = json.user || { email, name: email, role: 'mesero' }
+        const rawUser = json.user || { email, name: email, role: 'mesero' }
+        const nextUser = {
+          id: rawUser.id,
+          name: rawUser.name,
+          email: rawUser.email,
+          role: rawUser.role,
+        }
+        writeLocalJson(POS_SESSION_KEY, nextUser)
+        setIsOnline(true)
         setAuth({ checked: true, authenticated: true, user: nextUser })
         setDrawerTab('caja')
         setView('quick')
-        await loadDataForRole(nextUser.role)
+        const synced = await syncOfflineQueue(nextUser.role)
+        if (!synced) await loadDataForRole(nextUser.role)
       }
     } catch {
       setLoginError('Error de conexión con el servidor.')
@@ -186,7 +370,15 @@ export default function PosPage() {
   }
 
   const handleLogout = async () => {
-    await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' })
+    try {
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' })
+      }
+    } catch {
+      // Ignore network errors on logout
+    }
+    removeLocalKey(POS_SESSION_KEY)
+    removeLocalKey(POS_CACHE_KEY)
     setAuth({ checked: true, authenticated: false, user: null })
     setOrders([])
     setExpenses([])
@@ -223,31 +415,82 @@ export default function PosPage() {
   const deliveryFee = orderMode === 'Domicilio' ? (selectedZone?.fee || 0) : 0
   const cartTotal = cartSubtotal + deliveryFee
 
+  const queueOrderOffline = useCallback((payload) => {
+    const localId = `OFF-${Date.now().toString(36).toUpperCase().slice(-6)}`
+    const createdAt = new Date().toISOString()
+    const localItems = cart.map((i) => ({
+      id: i.id,
+      name: i.name,
+      price: i.price,
+      qty: i.qty,
+      lineTotal: i.price * i.qty,
+    }))
+    const localOrder = {
+      id: localId,
+      pendingSync: true,
+      channel: 'pos',
+      mode: payload.mode,
+      status: 'PENDING',
+      paymentStatus: payload.paid ? 'PAID' : 'UNPAID',
+      paymentMethod: payload.paymentMethod,
+      customer: {
+        name: payload.customerName,
+        table: payload.table,
+        address: payload.address,
+      },
+      items: localItems,
+      subtotal: cartSubtotal,
+      deliveryFee,
+      total: cartTotal,
+      notes: payload.notes,
+      createdBy: auth.user?.name || auth.user?.email || 'Personal',
+      createdAt,
+    }
+    const nextQueue = [{ localId, createdAt, payload, localOrder }, ...readLocalJson(POS_QUEUE_KEY, [])]
+    writeLocalJson(POS_QUEUE_KEY, nextQueue)
+    setOfflineQueue(nextQueue)
+    setCart([])
+    setCustomerName('')
+    setAddress('')
+    setNotes('')
+    setSummaryOpen(false)
+    showToast(`Guardado sin conexión (${localId}) · Total ${formatPriceCOP(cartTotal)}`)
+  }, [auth.user, cart, cartSubtotal, cartTotal, deliveryFee, showToast])
+
   const submitPosOrder = async () => {
     if (cart.length === 0) return
+    const payload = {
+      mode: orderMode,
+      table: orderMode === 'En mesa' ? tableNum : '',
+      customerName: customerName.trim() || (orderMode === 'En mesa' ? `Mesa ${tableNum}` : 'Cliente en caja'),
+      zoneId: orderMode === 'Domicilio' ? zoneId : '',
+      address: address.trim(),
+      paymentMethod,
+      paid: paidNow,
+      notes: notes.trim(),
+      items: cart.map((i) => ({ id: i.id, qty: i.qty })),
+    }
+
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setIsOnline(false)
+      queueOrderOffline(payload)
+      return
+    }
+
     setSubmittingOrder(true)
     try {
       const resp = await fetch('/api/admin/pos-order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify({
-          mode: orderMode,
-          table: orderMode === 'En mesa' ? tableNum : '',
-          customerName: customerName.trim() || (orderMode === 'En mesa' ? `Mesa ${tableNum}` : 'Cliente en caja'),
-          zoneId: orderMode === 'Domicilio' ? zoneId : '',
-          address: address.trim(),
-          paymentMethod,
-          paid: paidNow,
-          notes: notes.trim(),
-          items: cart.map((i) => ({ id: i.id, qty: i.qty })),
-        }),
+        body: JSON.stringify(payload),
       })
       const json = await resp.json()
       if (!resp.ok) {
         showToast(json?.error || 'Error al registrar orden', 'err')
         return
       }
+      setIsOnline(true)
       showToast(`Orden ${json.order.id} · Total ${formatPriceCOP(json.order.total)}`)
       setCart([])
       setCustomerName('')
@@ -256,69 +499,102 @@ export default function PosPage() {
       setSummaryOpen(false)
       await refreshData()
     } catch {
-      showToast('Error de conexión', 'err')
+      setIsOnline(false)
+      queueOrderOffline(payload)
     } finally {
       setSubmittingOrder(false)
     }
   }
 
   const advanceOrderStatus = async (order) => {
+    if (order.pendingSync) {
+      showToast('Esta orden se sincronizará al volver el internet', 'err')
+      return
+    }
     const next = NEXT_STATUS[order.status]
     if (!next) return
-    const resp = await fetch(`/api/admin/orders/${encodeURIComponent(order.id)}/status`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ status: next }),
-    })
-    if (resp.ok) {
-      showToast(`${order.id} → ${STATUS_LABEL[next]}`)
-      await refreshData()
+    try {
+      const resp = await fetch(`/api/admin/orders/${encodeURIComponent(order.id)}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ status: next }),
+      })
+      if (resp.ok) {
+        showToast(`${order.id} → ${STATUS_LABEL[next]}`)
+        await refreshData()
+      }
+    } catch {
+      setIsOnline(false)
+      showToast('Requiere conexión para actualizar estado', 'err')
     }
   }
 
   const markOrderPaid = async (order, method = 'Efectivo') => {
-    const resp = await fetch(`/api/admin/orders/${encodeURIComponent(order.id)}/pay`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ paymentMethod: method }),
-    })
-    if (resp.ok) {
-      showToast(`${order.id} cobrado (${method})`)
-      await refreshData()
+    if (order.pendingSync) {
+      showToast('Espera a que vuelva el internet para cobrar en servidor', 'err')
+      return
     }
-  }
-
-  const collectWholeTable = async (tOrders, method) => {
-    const unpaid = tOrders.filter((o) => o.paymentStatus !== 'PAID')
-    for (const o of unpaid) {
-      await fetch(`/api/admin/orders/${encodeURIComponent(o.id)}/pay`, {
+    try {
+      const resp = await fetch(`/api/admin/orders/${encodeURIComponent(order.id)}/pay`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({ paymentMethod: method }),
       })
+      if (resp.ok) {
+        showToast(`${order.id} cobrado (${method})`)
+        await refreshData()
+      }
+    } catch {
+      setIsOnline(false)
+      showToast('Requiere conexión para registrar el cobro', 'err')
     }
-    showToast(`Mesa ${tableDetailNum} cobrada (${method})`)
-    setTableDetailNum(null)
-    await refreshData()
+  }
+
+  const collectWholeTable = async (tOrders, method) => {
+    const unpaid = tOrders.filter((o) => o.paymentStatus !== 'PAID' && !o.pendingSync)
+    if (unpaid.length === 0) {
+      showToast('Las órdenes pendientes se cobrarán al volver el internet', 'err')
+      return
+    }
+    try {
+      for (const o of unpaid) {
+        await fetch(`/api/admin/orders/${encodeURIComponent(o.id)}/pay`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ paymentMethod: method }),
+        })
+      }
+      showToast(`Mesa ${tableDetailNum} cobrada (${method})`)
+      setTableDetailNum(null)
+      await refreshData()
+    } catch {
+      setIsOnline(false)
+      showToast('Requiere conexión para cobrar la mesa', 'err')
+    }
   }
 
   const toggleAvailability = async (item) => {
     const next = !(item.available !== false)
-    const resp = await fetch(`/api/admin/menu/${encodeURIComponent(item.id)}/availability`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ available: next }),
-    })
-    if (resp.ok) {
-      showToast(`${item.name}: ${next ? 'Disponible' : 'Agotado'}`)
-      await refreshData()
-    } else {
-      const json = await resp.json().catch(() => ({}))
-      showToast(json?.error || 'Solo el administrador puede cambiar esto', 'err')
+    try {
+      const resp = await fetch(`/api/admin/menu/${encodeURIComponent(item.id)}/availability`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ available: next }),
+      })
+      if (resp.ok) {
+        showToast(`${item.name}: ${next ? 'Disponible' : 'Agotado'}`)
+        await refreshData()
+      } else {
+        const json = await resp.json().catch(() => ({}))
+        showToast(json?.error || 'Solo el administrador puede cambiar esto', 'err')
+      }
+    } catch {
+      setIsOnline(false)
+      showToast('Requiere conexión para actualizar inventario', 'err')
     }
   }
 
@@ -329,28 +605,38 @@ export default function PosPage() {
       showToast('Ingresa concepto y valor válido', 'err')
       return
     }
-    const resp = await fetch('/api/admin/expenses', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ description: expDesc.trim(), category: expCat, amount }),
-    })
-    if (resp.ok) {
-      setExpDesc('')
-      setExpAmount('')
-      showToast('Gasto registrado')
-      await refreshData()
+    try {
+      const resp = await fetch('/api/admin/expenses', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ description: expDesc.trim(), category: expCat, amount }),
+      })
+      if (resp.ok) {
+        setExpDesc('')
+        setExpAmount('')
+        showToast('Gasto registrado')
+        await refreshData()
+      }
+    } catch {
+      setIsOnline(false)
+      showToast('Requiere conexión para registrar gastos', 'err')
     }
   }
 
   const deleteExpense = async (id) => {
-    const resp = await fetch(`/api/admin/expenses/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      credentials: 'include',
-    })
-    if (resp.ok) {
-      showToast('Gasto eliminado')
-      await refreshData()
+    try {
+      const resp = await fetch(`/api/admin/expenses/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      })
+      if (resp.ok) {
+        showToast('Gasto eliminado')
+        await refreshData()
+      }
+    } catch {
+      setIsOnline(false)
+      showToast('Requiere conexión para eliminar gastos', 'err')
     }
   }
 
@@ -381,33 +667,44 @@ export default function PosPage() {
         await refreshData()
       }
     } catch {
-      showToast('Error de conexión', 'err')
+      setIsOnline(false)
+      showToast('Requiere conexión para crear usuarios', 'err')
     } finally {
       setCreatingUser(false)
     }
   }
 
   const toggleUserActive = async (u) => {
-    const resp = await fetch(`/api/admin/users/${encodeURIComponent(u.id)}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify({ active: u.active === false }),
-    })
-    if (resp.ok) {
-      showToast(`${u.name}: ${u.active === false ? 'Activado' : 'Desactivado'}`)
-      await refreshData()
+    try {
+      const resp = await fetch(`/api/admin/users/${encodeURIComponent(u.id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ active: u.active === false }),
+      })
+      if (resp.ok) {
+        showToast(`${u.name}: ${u.active === false ? 'Activado' : 'Desactivado'}`)
+        await refreshData()
+      }
+    } catch {
+      setIsOnline(false)
+      showToast('Requiere conexión para actualizar usuarios', 'err')
     }
   }
 
   const deleteStaffUser = async (u) => {
-    const resp = await fetch(`/api/admin/users/${encodeURIComponent(u.id)}`, {
-      method: 'DELETE',
-      credentials: 'include',
-    })
-    if (resp.ok) {
-      showToast(`Usuario ${u.name} eliminado`)
-      await refreshData()
+    try {
+      const resp = await fetch(`/api/admin/users/${encodeURIComponent(u.id)}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      })
+      if (resp.ok) {
+        showToast(`Usuario ${u.name} eliminado`)
+        await refreshData()
+      }
+    } catch {
+      setIsOnline(false)
+      showToast('Requiere conexión para eliminar usuarios', 'err')
     }
   }
 
@@ -420,11 +717,16 @@ export default function PosPage() {
     })
   }, [menuItems, activeCat, query])
 
-  const activeOrders = orders.filter((o) => o.status === 'PENDING' || o.status === 'PREPARING' || o.status === 'READY')
-  const onlineOrders = orders.filter((o) => o.channel !== 'pos')
+  const allOrders = useMemo(
+    () => [...offlineQueue.map((q) => q.localOrder), ...orders],
+    [offlineQueue, orders]
+  )
+
+  const activeOrders = allOrders.filter((o) => o.status === 'PENDING' || o.status === 'PREPARING' || o.status === 'READY')
+  const onlineOrders = allOrders.filter((o) => o.channel !== 'pos')
   const openTableOrders = useMemo(() => {
     const map = {}
-    orders.forEach((o) => {
+    allOrders.forEach((o) => {
       if (o.mode === 'En mesa' && o.customer?.table && o.status !== 'DELIVERED' && o.status !== 'CANCELLED') {
         const key = String(o.customer.table)
         map[key] = map[key] || []
@@ -432,24 +734,24 @@ export default function PosPage() {
       }
     })
     return map
-  }, [orders])
+  }, [allOrders])
 
-  const paidOrders = orders.filter((o) => o.paymentStatus === 'PAID')
+  const paidOrders = allOrders.filter((o) => o.paymentStatus === 'PAID')
   const totalSales = paidOrders.reduce((s, o) => s + (o.total || 0), 0)
   const totalExpenses = expenses.reduce((s, e) => s + (e.amount || 0), 0)
   const salesByMethod = useMemo(() => {
     const m = {}
-    orders.forEach((o) => {
+    allOrders.forEach((o) => {
       if (o.paymentStatus !== 'PAID') return
       const k = o.paymentMethod || 'Efectivo'
       m[k] = (m[k] || 0) + (o.total || 0)
     })
     return m
-  }, [orders])
+  }, [allOrders])
 
   const topDishes = useMemo(() => {
     const counts = {}
-    orders.forEach((o) => {
+    allOrders.forEach((o) => {
       ;(o.items || []).forEach((it) => {
         counts[it.name] = (counts[it.name] || 0) + (it.qty || 0)
       })
@@ -457,7 +759,7 @@ export default function PosPage() {
     return Object.entries(counts)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 6)
-  }, [orders])
+  }, [allOrders])
 
   const VIEW_TITLES = {
     quick: 'Pedido rápido',
@@ -532,8 +834,14 @@ export default function PosPage() {
               <h2 className="font-display font-semibold text-lg text-[#F6F2EA]">Acceso del personal</h2>
             </div>
             <p className="text-xs text-[#B8B0A4] leading-relaxed">
-              Inicia sesión con tu cuenta de mesero o de administrador. Los permisos se verifican en el servidor.
+              Inicia sesión con tu cuenta de mesero o de administrador. Después del primer ingreso podrás usar la app incluso sin internet.
             </p>
+            {!isOnline && (
+              <div className="p-2.5 rounded-xl bg-[#D89A52]/15 border border-[#D89A52]/40 text-[#D89A52] text-xs flex items-center gap-2">
+                <WifiOff size={15} className="shrink-0" />
+                <span>Sin conexión. Necesitas internet una sola vez para iniciar sesión por primera vez en este celular.</span>
+              </div>
+            )}
             <div className="space-y-1">
               <label htmlFor="pos-email" className="text-[11px] font-body uppercase tracking-wider text-[#B8B0A4]">
                 Correo
@@ -602,17 +910,44 @@ export default function PosPage() {
           </div>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
+          {!isOnline && (
+            <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase px-2 py-1 rounded-full bg-[#D89A52]/20 text-[#D89A52] border border-[#D89A52]/40">
+              <WifiOff size={12} /> Sin internet
+            </span>
+          )}
+          {offlineQueue.length > 0 && (
+            <button
+              type="button"
+              onClick={refreshData}
+              title="Órdenes pendientes por sincronizar"
+              className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-full bg-[#D89A52] text-[#11100E]"
+            >
+              <CloudUpload size={12} /> {offlineQueue.length}
+            </button>
+          )}
           <span className="hidden sm:inline-block text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-[#D89A52]/15 text-[#D89A52] border border-[#D89A52]/30">
             {isAdmin ? 'Admin' : 'Mesero'}
           </span>
           <button
             type="button"
             onClick={refreshData}
-            title={lastSynced ? `Sincronizado ${lastSynced.toLocaleTimeString('es-CO')}` : 'Sincronizar'}
+            title={
+              !isOnline
+                ? 'Sin conexión (guardando en el dispositivo)'
+                : lastSynced
+                  ? `Sincronizado ${lastSynced.toLocaleTimeString('es-CO')}`
+                  : 'Sincronizar'
+            }
             aria-label="Sincronizar datos"
             className="w-10 h-10 flex items-center justify-center rounded-lg text-[#10B981] hover:bg-white/10 active:bg-white/15"
           >
-            {syncing ? <RefreshCw size={20} className="animate-spin text-[#D89A52]" /> : <CloudCheck size={22} />}
+            {syncing ? (
+              <RefreshCw size={20} className="animate-spin text-[#D89A52]" />
+            ) : !isOnline ? (
+              <WifiOff size={19} className="text-[#D89A52]" />
+            ) : (
+              <CloudCheck size={22} />
+            )}
           </button>
         </div>
       </header>
@@ -812,16 +1147,23 @@ export default function PosPage() {
       {/* Pedidos / Pedidos en línea */}
       {(view === 'orders' || view === 'online') && (
         <div className="flex-1 overflow-y-auto p-3 space-y-2.5">
-          {(view === 'online' ? onlineOrders : orders).length === 0 ? (
+          {(view === 'online' ? onlineOrders : allOrders).length === 0 ? (
             <div className="bg-[#151412] rounded-xl border border-white/10 p-8 text-center text-sm text-[#B8B0A4]">
               No hay pedidos registrados todavía.
             </div>
           ) : (
-            (view === 'online' ? onlineOrders : orders).map((o) => (
+            (view === 'online' ? onlineOrders : allOrders).map((o) => (
               <div key={o.id} className="bg-[#151412] rounded-xl border border-white/10 shadow-lg shadow-black/30 p-3.5 space-y-2.5">
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="font-bold text-sm text-[#D89A52]">{o.id} · {o.customer?.name}</p>
+                    <p className="font-bold text-sm text-[#D89A52] flex items-center gap-1.5 flex-wrap">
+                      <span>{o.id} · {o.customer?.name}</span>
+                      {o.pendingSync && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#D89A52]/20 text-[#D89A52] border border-[#D89A52]/40">
+                          Pendiente de sincronizar
+                        </span>
+                      )}
+                    </p>
                     <p className="text-[11px] text-[#B8B0A4]">
                       {o.mode}{o.customer?.table ? ` · Mesa ${o.customer.table}` : ''} · {o.paymentMethod}
                       {o.createdBy ? ` · por ${o.createdBy}` : ''}
@@ -851,7 +1193,7 @@ export default function PosPage() {
                   <span className="text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-[#0B0A09] border border-white/10 text-[#F6F2EA]">
                     {STATUS_LABEL[o.status] || o.status}
                   </span>
-                  {NEXT_STATUS[o.status] && (
+                  {!o.pendingSync && NEXT_STATUS[o.status] && (
                     <button
                       type="button"
                       onClick={() => advanceOrderStatus(o)}
@@ -860,7 +1202,7 @@ export default function PosPage() {
                       Pasar a {STATUS_LABEL[NEXT_STATUS[o.status]]}
                     </button>
                   )}
-                  {o.paymentStatus !== 'PAID' && (
+                  {!o.pendingSync && o.paymentStatus !== 'PAID' && (
                     <button
                       type="button"
                       onClick={() => markOrderPaid(o, o.paymentMethod || 'Efectivo')}
@@ -1054,7 +1396,7 @@ export default function PosPage() {
             </div>
             <div className="bg-[#151412] rounded-xl border border-white/10 p-4">
               <p className="text-[11px] text-[#B8B0A4]">Total pedidos</p>
-              <p className="text-lg font-display font-bold text-[#F6F2EA] mt-1">{orders.length}</p>
+              <p className="text-lg font-display font-bold text-[#F6F2EA] mt-1">{allOrders.length}</p>
             </div>
             <div className="bg-[#151412] rounded-xl border border-white/10 p-4">
               <p className="text-[11px] text-[#B8B0A4]">Gastos registrados</p>
@@ -1457,7 +1799,7 @@ export default function PosPage() {
                         onClick={submitPosOrder}
                         className="flex-1 bg-[#D89A52] hover:bg-[#C6863E] text-[#11100E] font-bold text-sm py-3 rounded-xl disabled:opacity-60"
                       >
-                        {submittingOrder ? 'Guardando…' : 'Registrar orden'}
+                        {submittingOrder ? 'Guardando…' : !isOnline ? 'Guardar sin conexión' : 'Registrar orden'}
                       </button>
                     </div>
                   </>
@@ -1494,9 +1836,12 @@ export default function PosPage() {
               <div className="p-4 overflow-y-auto space-y-3 text-xs">
                 {detailOrders.map((o) => (
                   <div key={o.id} className="border-b border-white/10 pb-2.5 space-y-1">
-                    <div className="flex justify-between font-bold text-[#F6F2EA]">
-                      <span>{o.id} ({o.paymentStatus === 'PAID' ? 'Pagado' : 'Por cobrar'})</span>
-                      <span className="text-[#D89A52]">{formatPriceCOP(o.total)}</span>
+                    <div className="flex justify-between font-bold text-[#F6F2EA] gap-2">
+                      <span>
+                        {o.id} ({o.paymentStatus === 'PAID' ? 'Pagado' : 'Por cobrar'})
+                        {o.pendingSync ? ' · Sin sincronizar' : ''}
+                      </span>
+                      <span className="text-[#D89A52] shrink-0">{formatPriceCOP(o.total)}</span>
                     </div>
                     {(o.items || []).map((it) => (
                       <div key={it.id} className="flex justify-between text-[#B8B0A4]">

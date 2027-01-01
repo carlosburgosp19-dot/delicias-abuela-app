@@ -1,18 +1,23 @@
-const CACHE_NAME = 'abuela-pwa-v3'
+const CACHE_NAME = 'abuela-pwa-v4'
 const PRECACHE_URLS = [
   '/',
+  '/pos',
   '/index.html',
   '/manifest.webmanifest',
   '/manifest-pos.webmanifest',
   '/favicon.png',
   '/logo.png',
+  '/logo.png?v=2',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
+  '/icons/icon-maskable-512.png',
+  ...Array.from({ length: 19 }, (_, i) => `/images/menu/${i + 1}.jpg`),
 ]
 
-// Endpoints sensibles que JAMÁS deben guardarse en caché
+// Endpoints sensibles que JAMÁS deben guardarse en caché HTTP del Service Worker
 const NEVER_CACHE_PREFIXES = [
   '/api/admin',
+  '/api/pos',
   '/api/auth',
   '/api/orders',
   '/api/chat',
@@ -22,7 +27,16 @@ const NEVER_CACHE_PREFIXES = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS)).then(() => self.skipWaiting())
+    caches
+      .open(CACHE_NAME)
+      .then((cache) =>
+        Promise.allSettled(
+          PRECACHE_URLS.map((url) =>
+            cache.add(new Request(url, { cache: 'reload' })).catch(() => null)
+          )
+        )
+      )
+      .then(() => self.skipWaiting())
   )
 })
 
@@ -60,7 +74,9 @@ self.addEventListener('fetch', (event) => {
         .catch(() =>
           caches.match(request).then((cached) => {
             if (cached) return cached
-            if (request.mode === 'navigate') return caches.match('/index.html')
+            if (request.mode === 'navigate') {
+              return caches.match('/index.html').then((idx) => idx || caches.match('/'))
+            }
             return new Response(JSON.stringify({ offline: true }), {
               status: 503,
               headers: { 'Content-Type': 'application/json' },
@@ -71,8 +87,31 @@ self.addEventListener('fetch', (event) => {
     return
   }
 
-  // Stale-while-revalidate para imágenes y assets estáticos
-  if (url.pathname.startsWith('/images/') || url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/')) {
+  // Cache-first para bundles hasheados de Vite (/assets/*) para arranque instantáneo sin internet
+  if (url.pathname.startsWith('/assets/')) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        if (cached) return cached
+        return fetch(request).then((response) => {
+          if (response && response.ok) {
+            const copy = response.clone()
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy))
+          }
+          return response
+        })
+      })
+    )
+    return
+  }
+
+  // Stale-while-revalidate para imágenes, íconos y manifests
+  if (
+    url.pathname.startsWith('/images/') ||
+    url.pathname.startsWith('/icons/') ||
+    url.pathname === '/logo.png' ||
+    url.pathname === '/favicon.png' ||
+    url.pathname.endsWith('.webmanifest')
+  ) {
     event.respondWith(
       caches.match(request).then((cached) => {
         const networkFetch = fetch(request)
